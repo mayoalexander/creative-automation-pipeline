@@ -1,0 +1,13 @@
+id: fr
+name: France
+region: emea
+locale: fr-FR
+audience:
+  age: 25-54
+  traits: [skincare-savvy, pharmacy shoppers]
+overrides:
+  acme:
+    marketing: {cta: Acheter}
+    legal: {banned_words: [garanti, garantie, miracle]}
+    compliance: {disclaimers: ["Dans la limite des stocks disponibles."]}
+affiliate_program: {enabled: false}

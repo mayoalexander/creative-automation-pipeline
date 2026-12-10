@@ -1,0 +1,12 @@
+id: ca
+name: Canada
+region: na
+locale: en-CA
+audience:
+  age: 25-44
+  traits: [outdoorsy, value-conscious]
+overrides:
+  acme:
+    marketing: {cta: Shop now}
+    compliance: {disclaimers: ["Aussi offert en français."]}
+affiliate_program: {enabled: false}

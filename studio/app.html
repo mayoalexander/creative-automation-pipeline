@@ -151,76 +151,131 @@
      choose output options, build. Hosted (read-only snapshot) it assembles the build from the last real
      run; served by `creative-kit studio` the Build button calls the same `run` operation as the CLI. ── */
   IC.builder = I('<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><rect x="8" y="8" width="8" height="8" rx="2"/>');
-  var B = { step: 0, camp: null, markets: null, types: null, ratios: ['1x1', '9x16', '16x9'], assets: ['static'], phase: 'idle', stage: 0 };
+  IC.eye = I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+  var B = { step: 0, camp: null, markets: null, types: null, ratios: ['1x1', '9x16', '16x9'], assets: ['static'], phase: 'idle', stage: 0, pv: '1x1', pvm: '' };
   var bInit = function () { var c = camp(); if (B.camp !== c.id) { B.camp = c.id; B.markets = c.markets.slice(); B.types = c.creative_types.slice(); B.phase = 'idle'; B.step = Math.min(B.step, 3) } };
+  var mCfg = function (v) { return ((D.config.markets || {})[v] || {}).data || {} };
+  var mName = function (v) { return mCfg(v).name || MN[v] || v.toUpperCase() };
+  var REG = { na: 'North America', latam: 'Latin America', emea: 'EMEA', apac: 'APAC' };
+  var allM = function () { var c = camp().markets, rest = Object.keys(D.config.markets || {}).filter(function (v) { return c.indexOf(v) < 0 }).sort(function (a, b) { return mName(a).localeCompare(mName(b)) }); return c.concat(rest) };
+  var allT = function () { var c = camp().creative_types, rest = Object.keys(D.standards).filter(function (v) { return c.indexOf(v) < 0 }); return c.concat(rest) };
   var STEPS = ['Brief', 'Markets', 'Creative types', 'Output', 'Build'];
   var STAGES = ['Resolve config per market', 'Legal check', 'Source images (reuse before generate)', 'Render every ratio', 'Brand checks on the pixels'];
   var bMatch = function () { return dels().filter(function (d) { return d.status === 'built' && d.image && B.markets.indexOf(d.market) >= 0 && B.types.indexOf(d.creative) >= 0 && B.ratios.indexOf(d.format) >= 0 }) };
   var bZone = function (key, all, label) {
     var chip = function (v, on) {
       var m = key === 'markets' ? D.markets.filter(function (x) { return x.campaign === S.camp && x.market === v })[0] : null;
-      var blocked = m && m.legal_findings.length;
-      return '<button type="button" class="bchip' + (blocked ? ' blocked' : '') + '" draggable="true" data-bk="' + key + '" data-bv="' + esc(v) + '" title="Drag, or click to ' + (on ? 'remove' : 'add') + '">' +
+      var blocked = m && m.legal_findings.length, cf = key === 'markets' ? mCfg(v) : null, fresh = key === 'markets' ? !m : camp().creative_types.indexOf(v) < 0;
+      var q = key === 'markets' ? [v, cf.name, cf.locale, REG[cf.region], ((cf.audience || {}).traits || []).join(' ')].join(' ') : [v, (D.standards[v] || {}).name, (D.standards[v] || {}).purpose].join(' ');
+      return '<button type="button" class="bchip' + (blocked ? ' blocked' : '') + '" draggable="true" data-bk="' + key + '" data-bv="' + esc(v) + '" data-q="' + esc(q.toLowerCase()) + '" title="Drag, or click to ' + (on ? 'remove' : 'add') + '">' +
         '<svg class="i grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>' +
-        '<b>' + esc(label(v)) + '</b>' + (m ? '<small>' + esc(m.locale) + (blocked ? ' · held by legal' : '') + '</small>' : '') + '</button>' };
+        (key === 'types' ? (function () { var d0 = dels().filter(function (d) { return d.image && d.creative === v && d.format === '1x1' })[0]; return d0 ? '<img src="' + esc(d0.image) + '" alt="" loading="lazy">' : '<span class="bcode bnew">' + IC.creatives + '</span>' })() : key === 'markets' ? '<span class="bcode">' + esc(v.toUpperCase()) + '</span>' : '') +
+        '<span class="bct"><b>' + esc(label(v)) + '</b>' + (m ? '<em>“' + esc(m.message) + '”</em>' : cf ? '<em>' + esc((REG[cf.region] || '') + ' · ' + ((cf.audience || {}).traits || []).join(', ')) + '</em>' : key === 'types' ? '<em>' + esc((D.standards[v] || {}).purpose || '') + '</em>' : '') + '</span>' +
+        (m ? '<small>' + esc(m.locale) + (blocked ? ' · held by legal' : '') + '</small>' : cf ? '<small>' + esc(cf.locale || '') + ' · new</small>' : key === 'types' && (D.standards[v] || {}).rules && D.standards[v].rules.disclosure ? '<small>must carry ' + esc(D.standards[v].rules.disclosure) + '</small>' : '') + '</button>' };
     var inn = all.filter(function (v) { return B[key].indexOf(v) >= 0 }), out = all.filter(function (v) { return B[key].indexOf(v) < 0 });
-    return '<div class="bzones"><div class="bzone" data-bk="' + key + '" data-bin="out"><div class="bzl">Available</div>' + (out.map(function (v) { return chip(v, false) }).join('') || '<p class="bze">Everything is in the build.</p>') + '</div>' +
-      '<div class="bzone in" data-bk="' + key + '" data-bin="in"><div class="bzl">In this build · ' + inn.length + '</div>' + (inn.map(function (v) { return chip(v, true) }).join('') || '<p class="bze">Drag items here.</p>') + '</div></div>';
+    IC.eye = IC.eye || I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+    return (all.length > 6 ? '<label class="osearch bq"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-bq placeholder="Search ' + all.length + ' ' + (key === 'markets' ? 'markets by name, language or region' : 'creative types') + '…" aria-label="Search"></label>' : '') +
+      '<div class="bzones"><div class="bzone in" data-bk="' + key + '" data-bin="in"><div class="bzl">In this build · ' + inn.length + (inn.length ? '<button type="button" class="bza" data-ball="' + key + '" data-bon="0">Clear</button>' : '') + '</div>' + (inn.map(function (v) { return chip(v, true) }).join('') || '<p class="bze">Drag items here, or click one below.</p>') + '</div>' +
+      '<div class="bzone" data-bk="' + key + '" data-bin="out"><div class="bzl">Available · ' + out.length + (out.length ? '<button type="button" class="bza" data-ball="' + key + '" data-bon="1">Add all</button>' : '') + '</div>' + (out.map(function (v) { return chip(v, false) }).join('') || '<p class="bze">Everything is in the build.</p>') + '</div></div>';
   };
-  var bTog = function (key, v, label, note, locked) { var on = B[key].indexOf(v) >= 0; return '<button type="button" class="btog' + (on ? ' on' : '') + (locked ? ' locked' : '') + '" data-bt="' + key + '" data-bv="' + v + '"' + (locked ? ' disabled' : '') + ' aria-pressed="' + on + '"><b>' + esc(label) + '</b><small>' + esc(note) + '</small></button>' };
+  var OIC = { static: I('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'), video: I('<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>'), gif: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10H8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2v-2M13 10v4M16 14v-4h2.5M16 12h2"/>'),
+    social: I('<path d="M4 10v4a1 1 0 0 0 1 1h3l6 4V5L8 9H5a1 1 0 0 0-1 1zM17 9a4 4 0 0 1 0 6"/>'), newsletter: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>') };
+  var bTog = function (key, v, label, note, locked) { var on = B[key].indexOf(v) >= 0, shape = OIC[v] ? '<i class="bico">' + OIC[v] + '</i>' : key === 'ratios' ? '<i class="bshape" style="aspect-ratio:' + v.replace('x', '/') + '"></i>' : ''; return '<button type="button" class="btog' + (on ? ' on' : '') + (locked ? ' locked' : '') + '" data-bt="' + key + '" data-bv="' + v + '"' + (locked ? ' disabled' : '') + ' aria-pressed="' + on + '">' + shape + '<span><b>' + esc(label) + '</b><small>' + esc(note) + '</small></span></button>' };
   V.builder = function () {
     bInit();
     var c = camp(), nP = c.products.length, total = B.markets.length * nP * B.types.length * B.ratios.length, got = bMatch();
     var held = D.markets.filter(function (m) { return m.campaign === S.camp && B.markets.indexOf(m.market) >= 0 && m.legal_findings.length });
-    var cmd = 'creative-kit run ' + c.id + (B.markets.length && B.markets.length < c.markets.length ? ' --markets ' + B.markets.join(',') : '');
-    var stepper = '<ol class="bsteps">' + STEPS.map(function (n, i) { return '<li><button type="button" data-bstep="' + i + '" class="' + (i === B.step ? 'on' : i < B.step ? 'done' : '') + '"><span>' + (i + 1) + '</span>' + n + '</button></li>' }).join('') + '</ol>';
-    var body = '';
-    if (B.step === 0) body = '<h2>Pick the brief</h2><p class="bsub">A brief only says what and where. Brand, legal and local rules come from the teams that own them.</p><div class="bcamps">' +
+    var newM = B.markets.filter(function (v) { return c.markets.indexOf(v) < 0 }), newT = B.types.filter(function (v) { return c.creative_types.indexOf(v) < 0 });
+    var inBrief = B.markets.filter(function (v) { return c.markets.indexOf(v) >= 0 });
+    var need = !B.markets.length ? 'Add at least one market' : !B.types.length ? 'Add at least one creative type' : '';
+    var cmd = 'creative-kit run ' + c.id + (inBrief.length && (inBrief.length < c.markets.length) ? ' --markets ' + inBrief.join(',') : '');
+    var addNote = (newM.length || newT.length) ? '<div class="note ok"><b>' + (total - got.length) + ' of these are new.</b> ' + [newM.length ? newM.map(mName).join(', ') : '', newT.length ? newT.map(TN).join(', ') : ''].filter(Boolean).join(' and ') + ' are in the config but not in this brief yet. Adding them is a config change, not code:' +
+      '<div class="code" style="margin-top:8px"># campaigns/' + esc(c.id) + '.yaml\n' + (newM.length ? 'markets: [' + esc(B.markets.join(', ')) + ']\n' : '') + (newT.length ? 'creative_types: [' + esc(B.types.join(', ')) + ']' : '') + '</div></div>' : '';
+    /* left: the form, under a segmented control (one tab per part of the build) */
+    var TABS = ['Brief', 'Markets', 'Creative types', 'Output'], cnt = ['', B.markets.length, B.types.length, B.ratios.length];
+    if (B.step > 3) B.step = 3;
+    var seg = '<div class="bseg" role="tablist">' + TABS.map(function (n, i) { return '<button type="button" role="tab" data-bstep="' + i + '" aria-selected="' + (i === B.step) + '">' + n + (cnt[i] !== '' ? '<span>' + cnt[i] + '</span>' : '') + '</button>' }).join('') + '</div>';
+    var form = '';
+    if (B.step === 0) form = '<label class="bfl">Campaign brief</label><div class="bcamps">' +
       D.campaigns.map(function (x) { return '<button type="button" class="bcamp' + (x.id === S.camp ? ' on' : '') + '" data-camp="' + x.id + '"><b>' + esc(x.name) + '</b><span>“' + esc(x.message) + '”</span><small>' + x.products.length + ' products · ' + x.markets.length + ' markets · ' + esc(x.channels.join(', ')) + '</small></button>' }).join('') + '</div>' +
-      '<dl class="kv" style="margin-top:16px"><dt>Brand</dt><dd>' + esc(c.sub_brand || c.brand) + (c.partner ? ' × ' + esc(c.partner) : '') + '</dd><dt>Products</dt><dd>' + c.products.map(function (p) { return '<span class="tag">' + esc(p.name || p.id || p) + '</span>' }).join(' ') + '</dd></dl>';
-    if (B.step === 1) body = '<h2>Choose markets</h2><p class="bsub">Drag a market into the build, or click it. Each market brings its own language, audience, logo and legal rules.</p>' + bZone('markets', c.markets, function (v) { return MN[v] || v.toUpperCase() });
-    if (B.step === 2) body = '<h2>Choose creative types</h2><p class="bsub">Each type carries its own rules: disclosures, headline limits, which image model to use.</p>' + bZone('types', c.creative_types, TN);
-    if (B.step === 3) body = '<h2>Output options</h2><p class="bsub">Formats and asset types come from the channel registry. Types with no generator yet are planned, not dropped.</p>' +
-      '<div class="bopt"><div class="bzl">Aspect ratios</div><div class="btogs">' + bTog('ratios', '1x1', '1:1', 'Feed') + bTog('ratios', '9x16', '9:16', 'Stories, Reels') + bTog('ratios', '16x9', '16:9', 'Video, display') + '</div></div>' +
-      '<div class="bopt"><div class="bzl">Asset types</div><div class="btogs">' + bTog('assets', 'static', 'Static image', 'Built today') + bTog('assets', 'video', 'Video', 'Planned · generator on a branch', true) + bTog('assets', 'gif', 'GIF', 'Planned', true) + '</div></div>' +
-      '<div class="bopt"><div class="bzl">Channel</div><div class="btogs">' + c.channels.map(function (ch) { return '<span class="btog on locked"><b>' + esc(ch) + '</b><small>from the brief</small></span>' }).join('') + '</div></div>';
-    if (B.step === 4) {
-      var eq = '<div class="beq"><span><b>' + B.markets.length + '</b> markets</span><i>×</i><span><b>' + nP + '</b> products</span><i>×</i><span><b>' + B.types.length + '</b> creative types</span><i>×</i><span><b>' + B.ratios.length + '</b> ratios</span><i>=</i><span class="tot"><b>' + total + '</b> ads</span></div>';
-      if (B.phase === 'idle') body = '<h2>Build the campaign</h2><p class="bsub">' + (EDIT ? 'This runs the pipeline with the free offline provider; images already made are reused.' : 'This is a read-only snapshot, so Build assembles these ads from the last real run. Locally it calls the same <span class="mono">run</span> operation as the CLI.') + '</p>' + eq +
-        '<div class="bcmd"><span class="tag">same thing from a terminal</span><code>' + esc(cmd) + '</code></div>' +
-        '<button type="button" class="btn pri bbuild" data-bbuild' + (total ? '' : ' disabled') + '>' + IC.builder + 'Build ' + total + ' ads</button>';
-      else if (B.phase === 'running') body = '<h2>Building…</h2>' + eq + '<ol class="bstages">' + STAGES.map(function (n, i) { return '<li class="' + (i < B.stage ? 'done' : i === B.stage ? 'on' : '') + '">' + n + '</li>' }).join('') + '</ol>';
-      else body = '<h2>' + got.length + ' ads built' + (held.length ? ' · ' + held.length + ' market' + (held.length > 1 ? 's' : '') + ' held by legal' : '') + '</h2>' +
-        '<p class="bsub">' + got.filter(function (d) { return d.checks && d.checks.pass }).length + ' / ' + got.length + ' passed brand checks' + (B.err ? ' · ' + esc(B.err) : '') + '.</p>' +
-        held.map(function (m) { return '<div class="note bad"><b>' + esc(MN[m.market] || m.market) + ' ships nothing.</b> Its message uses “' + esc(m.legal_findings[0].word) + '”, which its legal rules ban. The other markets are unaffected.</div>' }).join('') +
-        '<div class="bacts"><a class="btn pri" href="#/creatives">' + IC.creatives + 'View all creatives</a><a class="btn" href="#/deliverables">' + IC.deliverables + 'Deliverables</a><a class="btn" href="#/approvals">' + IC.approvals + 'Send for approval</a><a class="btn" href="#/composer/' + (B.markets[0] || c.markets[0]) + '">' + IC.composer + 'Why each value was set</a><button type="button" class="btn" data-bagain>Change and rebuild</button></div>' +
-        '<div class="gal" style="margin-top:16px">' + got.slice(0, 24).map(function (d) { return '<figure data-lb="' + esc(d.image) + '" data-cap="' + esc((MN[d.market] || d.market) + ' · ' + TN(d.creative) + ' · ' + (FMT[d.format] || d.format)) + '"><img src="' + esc(d.image) + '" alt="" loading="lazy"><figcaption><span>' + esc(d.market.toUpperCase() + ' · ' + TN(d.creative)) + '</span><span>' + esc(FMT[d.format] || d.format) + '</span></figcaption></figure>' }).join('') + '</div>' +
-        (got.length > 24 ? '<p class="hint">Showing 24 of ' + got.length + '. <a href="#/creatives" style="color:var(--acc);font-weight:600">View all</a></p>' : '');
-    }
-    var nav = B.step === 4 ? (B.phase === 'idle' ? '<button type="button" class="btn" data-bstep="3">Back</button>' : '') :
-      '<button type="button" class="btn" data-bstep="' + (B.step - 1) + '"' + (B.step ? '' : ' disabled') + '>Back</button><span class="bsum mono">' + total + ' ads</span><button type="button" class="btn pri" data-bstep="' + (B.step + 1) + '">' + (B.step === 3 ? 'Review and build' : 'Next') + '</button>';
-    return head('Campaign builder', c.name, 'Build a campaign in five steps. Drag in the markets and creative types, choose the output, and build.', '') +
-      stepper + '<div class="card bwiz"><div class="cb">' + body + '</div>' + (nav ? '<div class="bnav">' + nav + '</div>' : '') + '</div>';
+      '<label class="bfl">Message</label><div class="bfield">' + esc(c.message) + '</div>' +
+      '<label class="bfl">Brand</label><div class="bfield">' + esc(c.sub_brand || c.brand) + (c.partner ? ' × ' + esc(c.partner) : '') + '</div>' +
+      '<label class="bfl">Products</label><div class="bfield">' + c.products.map(function (p) { return '<span class="tag">' + esc(p.name || p.id || p) + '</span>' }).join(' ') + '</div>' +
+      '<p class="hint">A brief only says what and where. Brand, legal and local rules come from the teams that own them.</p>';
+    if (B.step === 1) form = '<label class="bfl">Markets <small>every file in config/markets/</small></label>' + bZone('markets', allM(), mName);
+    if (B.step === 2) form = '<label class="bfl">Creative types <small>from creative_standards.yaml, owned by Brand</small></label>' + bZone('types', allT(), TN);
+    if (B.step === 3) form = '<label class="bfl">Aspect ratios</label><div class="btogs">' + bTog('ratios', '1x1', '1:1 Square', 'Feed posts') + bTog('ratios', '9x16', '9:16 Vertical', 'Stories and Reels') + bTog('ratios', '16x9', '16:9 Wide', 'Video and display') + '</div>' +
+      '<label class="bfl">Asset types</label><div class="btogs">' + bTog('assets', 'static', 'Static image', 'Built today') + bTog('assets', 'video', 'Video', 'On the video-generation branch', true) + bTog('assets', 'gif', 'GIF', 'Planned', true) + '</div>' +
+      '<label class="bfl">Channels <small>from the channel registry</small></label><div class="btogs">' + Object.keys(D.config.channels || {}).sort(function (a, b) { return c.channels.indexOf(b) - c.channels.indexOf(a) }).map(function (ch) { var on = c.channels.indexOf(ch) >= 0; return '<span class="btog locked' + (on ? ' on' : '') + '"><i class="bico">' + (OIC[ch] || OIC.social) + '</i><span><b>' + esc(ch.charAt(0).toUpperCase() + ch.slice(1)) + '</b><small>' + (on ? 'In this brief' : 'In the registry') + '</small></span></span>' }).join('') + '</div>';
+    var foot = '<div class="bnav"><button type="button" class="btn" data-bstep="' + (B.step - 1) + '"' + (B.step ? '' : ' disabled') + '>Back</button><span class="bsum' + (need ? ' warn' : '') + '">' + (need ? esc(need) : '') + '</span>' + (B.step < 3 ? '<button type="button" class="btn" data-bstep="' + (B.step + 1) + '">Next: ' + TABS[B.step + 1] + '</button>' : '') + '</div>';
+    /* right: the preview, with the status and the one primary action where a CMS puts Publish */
+    if (B.ratios.indexOf(B.pv) < 0) B.pv = B.ratios[0];
+    var pvM = B.pvm && B.markets.indexOf(B.pvm) >= 0 ? B.pvm : (inBrief[0] || B.markets[0]);
+    var pvd = got.filter(function (d) { return d.format === B.pv && d.market === pvM })[0] || got.filter(function (d) { return d.format === B.pv })[0] || got[0];
+    var pm = D.markets.filter(function (x) { return x.campaign === S.camp && x.market === pvM })[0];
+    var status = B.phase === 'running' ? 'Building' : B.phase === 'done' ? 'Built' : 'Draft';
+    var top = '<div class="bptop"><span class="bpl">' + IC.eye + 'Preview</span><span class="bst">Status: <b>' + status + '</b></span>' +
+      (B.phase === 'done' ? '<button type="button" class="btn" data-bagain>Edit build</button>' : '<button type="button" class="btn pri" data-bbuild' + (need || B.phase === 'running' ? ' disabled' : '') + '>' + (B.phase === 'running' ? 'Building…' : 'Build ' + total + ' ads') + '</button>') + '</div>';
+    var eq = '<div class="beq"><span><b>' + B.markets.length + '</b> markets</span><i>×</i><span><b>' + nP + '</b> products</span><i>×</i><span><b>' + B.types.length + '</b> types</span><i>×</i><span><b>' + B.ratios.length + '</b> ratios</span><i>=</i><span class="tot"><b>' + total + '</b> ads</span></div>';
+    var right = '';
+    if (B.phase === 'running') right = '<h2 class="bttl">Building ' + total + ' ads…</h2><ol class="bstages">' + STAGES.map(function (n, i) { return '<li class="' + (i < B.stage ? 'done' : i === B.stage ? 'on' : '') + '">' + n + '</li>' }).join('') + '</ol>';
+    else if (B.phase === 'done') right = '<h2 class="bttl">' + got.length + ' ads built' + (total > got.length ? ' · ' + (total - got.length) + ' queued for the next run' : '') + '</h2>' +
+      '<p class="bsub">' + got.filter(function (d) { return d.checks && d.checks.pass }).length + ' / ' + got.length + ' passed brand checks' + (held.length ? ' · ' + held.length + ' market' + (held.length > 1 ? 's' : '') + ' held by legal' : '') + (B.err ? ' · ' + esc(B.err) : '') + '.</p>' +
+      addNote + held.map(function (m) { return '<div class="note bad"><b>' + esc(mName(m.market)) + ' ships nothing.</b> Its message uses “' + esc(m.legal_findings[0].word) + '”, which its legal rules ban. The other markets are unaffected.</div>' }).join('') +
+      '<div class="bacts"><a class="btn pri" href="#/creatives">' + IC.creatives + 'View all creatives</a><a class="btn" href="#/deliverables">' + IC.deliverables + 'Deliverables</a><a class="btn" href="#/approvals">' + IC.approvals + 'Send for approval</a><a class="btn" href="#/composer/' + (inBrief[0] || c.markets[0]) + '">' + IC.composer + 'Why each value was set</a></div>' +
+      '<div class="gal" style="margin-top:16px">' + got.slice(0, 18).map(function (d) { return '<figure data-lb="' + esc(d.image) + '" data-cap="' + esc(mName(d.market) + ' · ' + TN(d.creative) + ' · ' + (FMT[d.format] || d.format)) + '"><img src="' + esc(d.image) + '" alt="" loading="lazy"><figcaption><span>' + esc(d.market.toUpperCase() + ' · ' + TN(d.creative)) + '</span><span>' + esc(FMT[d.format] || d.format) + '</span></figcaption></figure>' }).join('') + '</div>' +
+      (got.length > 18 ? '<p class="hint">Showing 18 of ' + got.length + '. <a href="#/creatives" style="color:var(--acc);font-weight:600">View all</a></p>' : '');
+    else right = '<h2 class="bttl' + (pm ? '' : ' ph') + '">' + esc(pm ? pm.message : c.message) + '</h2>' +
+      '<div class="bpv">' + (pvd ? '<img src="' + esc(pvd.image) + '" alt="Preview: ' + esc(mName(pvd.market) + ', ' + TN(pvd.creative)) + '">' : '<div class="bpv0"><b>' + esc(need || 'Not in the last run yet') + '</b>' + (need ? '' : 'These markets and types build on the next run.') + '</div>') + '</div>' +
+      '<div class="bpvt">' + B.ratios.map(function (r) { return '<button type="button" data-bpv="' + r + '" aria-pressed="' + (r === B.pv) + '">' + (FMT[r] || r) + '</button>' }).join('') +
+      '<span class="bpvm">' + B.markets.map(function (m) { return '<button type="button" data-bpvm="' + m + '" aria-pressed="' + (m === pvM) + '" title="Preview ' + esc(mName(m)) + '">' + esc(m.toUpperCase()) + '</button>' }).join('') + '</span></div>' +
+      eq + '<p class="bsub" style="margin:0 0 12px">About ' + Math.round(total * 45 / 60) + ' hours of production by hand, at 45 minutes per ad.</p>' + addNote +
+      held.map(function (m) { return '<div class="note bad" style="margin-top:10px"><b>' + esc(mName(m.market)) + ' will be held.</b> “' + esc(m.legal_findings[0].word) + '” is banned there. The other markets still ship.</div>' }).join('') +
+      '<div class="bcmd" style="margin-top:14px"><span class="tag">same build from a terminal</span><code>' + esc(cmd) + '</code></div>';
+    return '<div class="bed"><div class="bleft"><div class="bmeta">' + esc(c.name) + ' · last run ' + esc(c.efficiency.run_seconds) + ' s · ' + (EDIT ? 'live config' : 'read-only snapshot') + '</div><div class="bform">' + seg + form + '</div>' + foot + '</div>' +
+      '<div class="bright">' + top + right + '</div></div>';
   };
-  var bSet = function (key, v, on) { var a = B[key], i = a.indexOf(v); if (on && i < 0) a.push(v); if (!on && i >= 0) a.splice(i, 1); var order = key === 'markets' ? camp().markets : key === 'types' ? camp().creative_types : ['1x1', '9x16', '16x9']; a.sort(function (x, y) { return order.indexOf(x) - order.indexOf(y) }); B.phase = 'idle'; render() };
+  var bSet = function (key, v, on) { var a = B[key], i = a.indexOf(v); if (on && i < 0) a.push(v); if (!on && i >= 0) a.splice(i, 1); var order = key === 'markets' ? allM() : key === 'types' ? allT() : ['1x1', '9x16', '16x9']; a.sort(function (x, y) { return order.indexOf(x) - order.indexOf(y) }); B.phase = 'idle'; render() };
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest && ev.target.closest('[data-bstep],[data-bbuild],[data-bagain],.bchip,[data-bt]'); if (!t || t.disabled) return;
-    if (t.hasAttribute('data-bstep')) { B.step = Math.max(0, Math.min(4, +t.getAttribute('data-bstep'))); if (B.phase === 'running') B.phase = 'idle'; render(); window.scrollTo(0, 0); return }
-    if (t.hasAttribute('data-bagain')) { B.phase = 'idle'; B.step = 1; render(); return }
+    var t = ev.target.closest && ev.target.closest('[data-bstep],[data-bbuild],[data-bagain],.bchip,[data-bt],[data-ball],[data-bpv],[data-bpvm]'); if (!t || t.disabled) return;
+    if (t.hasAttribute('data-bpv')) { B.pv = t.getAttribute('data-bpv'); render(); return }
+    if (t.hasAttribute('data-ball')) { var ka = t.getAttribute('data-ball'); B[ka] = t.getAttribute('data-bon') === '1' ? (ka === 'markets' ? allM() : allT()).slice() : []; B.phase = 'idle'; render(); return }
+    if (t.hasAttribute('data-bstep')) { B.step = Math.max(0, Math.min(3, +t.getAttribute('data-bstep'))); render(); return }
+    if (t.hasAttribute('data-bagain')) { B.phase = 'idle'; render(); return }
+    if (t.hasAttribute('data-bpvm')) { B.pvm = t.getAttribute('data-bpvm'); render(); return }
     if (t.classList.contains('bchip')) { var k = t.getAttribute('data-bk'), v = t.getAttribute('data-bv'); bSet(k, v, B[k].indexOf(v) < 0); return }
     if (t.hasAttribute('data-bt')) { var k2 = t.getAttribute('data-bt'), v2 = t.getAttribute('data-bv'); if (B[k2].indexOf(v2) >= 0 && B[k2].length === 1) return; bSet(k2, v2, B[k2].indexOf(v2) < 0); return }
     if (t.hasAttribute('data-bbuild')) {
-      B.phase = 'running'; B.stage = 0; B.err = ''; render();
-      var real = EDIT ? api('run', { campaign: S.camp, provider: 'mock', markets: B.markets.join(',') }).then(function (r) { if (!r.ok) B.err = r.error; return refresh() }).catch(function (e) { B.err = String(e.message || e) }) : Promise.resolve();
+      B.phase = 'running'; B.stage = 0; B.err = ''; render(); var inBrief = B.markets.filter(function (v) { return camp().markets.indexOf(v) >= 0 });
+      var real = EDIT ? api('run', { campaign: S.camp, provider: 'mock', markets: inBrief.join(',') }).then(function (r) { if (!r.ok) B.err = r.error; return refresh() }).catch(function (e) { B.err = String(e.message || e) }) : Promise.resolve();
       var tick = function () { if (B.phase !== 'running') return; B.stage++; if (B.stage < STAGES.length) { render(); setTimeout(tick, 420) } else real.then(function () { B.phase = 'done'; render() }) };
       setTimeout(tick, 420);
     }
   });
+  document.addEventListener('input', function (ev) { var t = ev.target; if (!t.hasAttribute || !t.hasAttribute('data-bq')) return; var q = t.value.trim().toLowerCase(); document.querySelectorAll('.cs .bzones .bchip').forEach(function (c) { c.hidden = !!q && c.getAttribute('data-q').indexOf(q) < 0 }) });
   document.addEventListener('dragstart', function (ev) { var t = ev.target.closest && ev.target.closest('.bchip'); if (!t) return; ev.dataTransfer.setData('text/plain', t.getAttribute('data-bk') + '|' + t.getAttribute('data-bv')); ev.dataTransfer.effectAllowed = 'move'; t.classList.add('drag') });
   document.addEventListener('dragend', function (ev) { var t = ev.target.closest && ev.target.closest('.bchip'); if (t) t.classList.remove('drag'); document.querySelectorAll('.cs .bzone.over').forEach(function (z) { z.classList.remove('over') }) });
   document.addEventListener('dragover', function (ev) { var z = ev.target.closest && ev.target.closest('.bzone'); if (!z) return; ev.preventDefault(); z.classList.add('over') });
   document.addEventListener('dragleave', function (ev) { var z = ev.target.closest && ev.target.closest('.bzone'); if (z && !z.contains(ev.relatedTarget)) z.classList.remove('over') });
   document.addEventListener('drop', function (ev) { var z = ev.target.closest && ev.target.closest('.bzone'); if (!z) return; ev.preventDefault(); var p = (ev.dataTransfer.getData('text/plain') || '').split('|'); if (p[0] !== z.getAttribute('data-bk')) return; bSet(p[0], p[1], z.getAttribute('data-bin') === 'in') });
+
+  /* overview charts: every number comes from the last run and the spend ledger; nothing is modelled */
+  var insights = function (c, ms) {
+    var mx = Math.max.apply(null, ms.map(function (m) { return m.counts.built + m.counts.planned + m.counts.blocked }).concat([1]));
+    var seg = function (n, cls, label) { return n ? '<i class="' + cls + '" style="flex:' + n + '" title="' + n + ' ' + label + '"></i>' : '' };
+    var byM = ms.map(function (m) { var k = m.counts; return '<div class="hb"><span class="hbl">' + esc(mName(m.market)) + '</span><span class="hbt" style="width:' + Math.round((k.built + k.planned + k.blocked) / mx * 100) + '%">' + seg(k.built, 'ok', 'built') + seg(k.planned, 'pl', 'planned') + seg(k.blocked, 'bad', 'blocked by legal') + '</span><b class="mono">' + k.built + '</b></div>' }).join('');
+    var K = D.costs || {}, days = K.by_day || [], dmax = Math.max.apply(null, days.map(function (d) { return d.cost_usd }).concat([0.01])), F = K.forecast || {};
+    var cols = days.length ? '<div class="vc">' + days.map(function (d) { return '<div class="vcc" title="' + esc(d.day) + ': ' + d.images + ' images, $' + Number(d.cost_usd).toFixed(2) + '"><b class="mono">$' + Number(d.cost_usd).toFixed(2) + '</b><i style="height:' + Math.max(4, Math.round(d.cost_usd / dmax * 100)) + '%"></i><span>' + esc(d.day.slice(5)) + '</span></div>' }).join('') + '</div>' : '<p class="hint">No paid images yet this month.</p>';
+    var built = dels().filter(function (d) { return d.status === 'built' }), src = {}; built.forEach(function (d) { src[d.source] = (src[d.source] || 0) + 1 });
+    var SC = { reused_global: ['Supplied photo', 's1'], reused_market: ['Local photo', 's2'], reused_generated: ['Generated, cached', 's3'], generated: ['Generated this run', 's4'] };
+    var keys = Object.keys(SC).filter(function (k) { return src[k] });
+    var mix = '<div class="sbar2">' + keys.map(function (k) { return '<i class="' + SC[k][1] + '" style="flex:' + src[k] + '" title="' + src[k] + ' ' + SC[k][0] + '"></i>' }).join('') + '</div><div class="lg">' + keys.map(function (k) { return '<span><i class="' + SC[k][1] + '"></i>' + SC[k][0] + '<b class="mono">' + src[k] + '</b></span>' }).join('') + '</div>';
+    var paid = (src.generated || 0), free = built.length - paid;
+    return '<div class="grid g3" style="margin-top:14px">' +
+      '<div class="card"><div class="ch"><h2>Output by market</h2><span class="sp tag">ads</span></div><div class="cb">' + byM + '<div class="lg"><span><i class="ok"></i>Built</span><span><i class="pl"></i>Planned</span><span><i class="bad"></i>Blocked by legal</span></div></div></div>' +
+      '<div class="card"><div class="ch"><h2>Image spend by day</h2><span class="sp tag">' + esc(K.month || '') + '</span></div><div class="cb">' + cols + (F.budget_usd ? '<p class="hint" style="margin-top:12px">$' + Number(F.month_to_date_usd).toFixed(2) + ' of a $' + F.budget_usd + ' budget · projected $' + Number(F.projected_usd).toFixed(2) + ' at month end · ' + esc(F.status || '') + '</p>' : '') + '</div></div>' +
+      '<div class="card"><div class="ch"><h2>Where the images came from</h2><span class="sp tag">' + built.length + ' ads</span></div><div class="cb">' + mix + '<p class="hint" style="margin-top:12px">' + free + ' of ' + built.length + ' ads used an image that cost nothing this run: supplied photos and the cache come first, generation last.</p></div></div></div>';
+  };
 
   V.overview = function () {
     var c = camp(), t = c.totals, e = c.efficiency, ms = D.markets.filter(function (m) { return m.campaign === S.camp }), planned = 0;
@@ -242,6 +297,7 @@
       kpi('hourglass', 'pri', 'Manual estimate', e.manual_estimate_hours + ' h', 'at 45 min per creative', 'The same work by hand, at the rate in org.yaml') +
       kpi('dollar', 'pri', 'GenAI cost', '$' + Number(e.genai_cost_usd).toFixed(2), 'this run · cached images are free', 'Image generation spend for this run') +
       kpi('globe', 'pri', 'Markets', ms.length, c.markets.join(' · ').toUpperCase(), 'Each with its own locale, audience and rules') + '</div>' +
+      insights(c, ms) +
       '<div class="card ofl" data-ofl="types" style="margin-top:14px"><div class="ch"><h2>Creative types</h2><span class="sp tag">creative_standards.yaml · owned by ' + esc(team('brand')) + '</span><a class="vall" href="#/config/standards">View all ' + IC.arrow + '</a></div>' +
       ofbar('types', 'Search creative types…', [['', 'All'], ['disclosure', 'Needs disclosure'], ['generated', 'AI-generated'], ['photo', 'Uses product photos']]) +
       '<div class="cb"><div class="ctypes">' + types + '</div><div class="oempty" hidden>No creative types match.</div></div></div>' +
@@ -315,14 +371,19 @@
   V.creatives = function () {
     var c = camp(), imgs = dels().filter(function (d) { return d.image }), ms = [];
     imgs.forEach(function (d) { if (ms.indexOf(d.market) < 0) ms.push(d.market) });
-    if (S.gMarket && ms.indexOf(S.gMarket) < 0) S.gMarket = '';
+    var allMs = ms.concat(Object.keys(D.config.markets || {}).filter(function (v) { return ms.indexOf(v) < 0 }).sort());
+    if (S.gMarket && allMs.indexOf(S.gMarket) < 0) S.gMarket = '';
     var cts = []; imgs.forEach(function (d) { if (cts.indexOf(d.creative) < 0) cts.push(d.creative) });
     if (S.gType && cts.indexOf(S.gType) < 0) S.gType = '';
     var shown = imgs.filter(function (d) { return (!S.gMarket || d.market === S.gMarket) && (!S.gType || d.creative === S.gType) });
-    return head('Creatives', c.name, imgs.length + ' built creatives. Filter by market; select one to view it full size.') +
+    if (!S.gMarket) { /* all markets: deal them round-robin so the first screen shows every market, not one */
+      var by = {}, mix = [], k = 0; shown.forEach(function (d) { (by[d.market] = by[d.market] || []).push(d) });
+      var keys = Object.keys(by); while (mix.length < shown.length) { keys.forEach(function (m) { if (by[m][k]) mix.push(by[m][k]) }); k++ } shown = mix; }
+    var nOf = function (m) { return imgs.filter(function (d) { return d.market === m && (!S.gType || d.creative === S.gType) }).length };
+    return head('Creatives', c.name, imgs.length + ' built creatives across ' + ms.length + ' markets. Filter by type or market; select one to view it full size.') +
       '<div class="fchips" style="margin-bottom:10px">' + [''].concat(cts).map(function (t) { return '<button type="button" data-gtype="' + t + '" aria-pressed="' + (S.gType === t) + '">' + (t ? esc(TN(t)) : 'All types') + '</button>' }).join('') + '</div>' +
-      '<div class="fchips" style="margin-bottom:14px">' + [''].concat(ms).map(function (m) { return '<button type="button" data-gm="' + m + '" aria-pressed="' + (S.gMarket === m) + '">' + (m ? esc(MN[m]) : 'All markets') + '</button>' }).join('') + '</div>' +
-      (shown.length ? '<div class="gal">' + shown.map(fig).join('') + '</div>' : '<div class="empty"><b>No creatives</b>Every market in this campaign was blocked or planned.</div>');
+      '<div class="fchips" style="margin-bottom:14px">' + [''].concat(allMs).map(function (m) { var n = m ? nOf(m) : shown.length; return '<button type="button" data-gm="' + m + '" aria-pressed="' + (S.gMarket === m) + '"' + (m && !n ? ' class="dim"' : '') + '>' + (m ? esc(((D.config.markets[m] || {}).data || {}).name || MN[m] || m) + ' · ' + n : 'All markets') + '</button>' }).join('') + '</div>' +
+      (shown.length ? '<div class="gal">' + shown.map(fig).join('') + '</div>' : S.gMarket && ms.indexOf(S.gMarket) < 0 ? '<div class="empty"><b>' + esc(((D.config.markets[S.gMarket] || {}).data || {}).name || S.gMarket) + ' is not in this brief yet</b>The market is configured. Add it in the <a href="#/builder" style="color:var(--acc);font-weight:600">Campaign builder</a> and it builds on the next run.</div>' : '<div class="empty"><b>No creatives</b>Every market in this campaign was blocked or planned.</div>');
   };
   V.approvals = function () {
     var c = camp(), ms = D.markets.filter(function (m) { return m.campaign === S.camp });

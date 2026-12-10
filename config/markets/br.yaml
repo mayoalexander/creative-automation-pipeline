@@ -1,0 +1,12 @@
+id: br
+name: Brazil
+region: latam
+locale: pt-BR
+audience:
+  age: 18-34
+  traits: [beach lifestyle, social-first]
+overrides:
+  acme:
+    marketing: {cta: Compre agora}
+    legal: {banned_words: [garantido, garantida, milagre, cura]}
+affiliate_program: {enabled: false}

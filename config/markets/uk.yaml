@@ -1,0 +1,12 @@
+id: uk
+name: United Kingdom
+region: emea
+locale: en-GB
+audience:
+  age: 25-44
+  traits: [commuters, sustainability-minded]
+overrides:
+  acme:
+    marketing: {cta: Shop now}
+    legal: {banned_words: [clinically proven]}
+affiliate_program: {enabled: false}

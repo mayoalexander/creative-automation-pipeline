@@ -364,3 +364,99 @@ html.dark .cs,:root[data-theme="dark"] .cs{--side:#141416}
 @media (prefers-reduced-motion:reduce){.cs .bstages li.on::before{animation:none}}
 .cs .bacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 @media (max-width:860px){.cs .bzones{grid-template-columns:1fr}}
+/* builder: steps on the left, a live summary + preview that stays in view on the right */
+.cs .bgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+.cs .bgrid>.bwiz:only-child{grid-column:1 / -1}
+.cs .bside{position:sticky;top:72px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.cs .bpv{border-radius:12px;background:var(--soft);display:grid;place-items:center;min-height:200px;overflow:hidden}
+.cs .bpv img{width:100%;max-height:300px;object-fit:contain;display:block}
+.cs .bpv0{color:var(--mute);font-size:13px;padding:20px;text-align:center}
+.cs .bpvt{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mute)}
+.cs .bpvt button{border:0;border-radius:7px;background:var(--soft);padding:5px 9px;font:600 12px/1 var(--mono);color:var(--sub)}
+.cs .bpvt button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.cs .bpvt span{margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs .bsl{margin:0;display:grid;gap:8px}
+.cs .bsr{display:grid;grid-template-columns:96px 1fr;gap:8px;font-size:13px}
+.cs .bsr dt{color:var(--mute)}.cs .bsr dd{margin:0;display:flex;flex-wrap:wrap;gap:4px}
+.cs .bsr .tag.bad{background:var(--badbg);color:var(--badc)}
+.cs .bnone{color:var(--warnc);font-size:12px}
+.cs .btot{display:flex;align-items:center;gap:12px;background:var(--accbg);border-radius:12px;padding:12px 14px}
+.cs .btot b{font-size:30px;line-height:1;color:var(--acc)}
+.cs .btot span{font-weight:600;font-size:13px}.cs .btot small{display:block;font-weight:400;color:var(--sub);font-size:12px}
+.cs .bgo{justify-content:center}.cs .btn[disabled]{opacity:.4;cursor:not-allowed}
+.cs .bsum.warn{color:var(--warnc)}
+.cs .bzl{display:flex;align-items:center}
+.cs .bza{margin-left:auto;border:0;background:transparent;color:var(--acc);font:600 12px/1 var(--sans);letter-spacing:0;text-transform:none;padding:4px 6px;border-radius:6px}
+.cs .bza:hover{background:var(--panel)}
+.cs .bchip img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none}
+.cs .bcode{font:700 12px/1 var(--mono);padding:7px 8px;border-radius:7px;background:color-mix(in srgb,var(--reg) 14%,transparent);color:var(--reg)}
+.cs .bct{display:flex;flex-direction:column;min-width:0}
+.cs .bct em{font-style:normal;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs .bchip small{flex:none}
+.cs .bchip:focus-visible,.cs .btog:focus-visible,.cs .bcamp:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.cs .btog{flex-direction:row;align-items:center;gap:12px}
+.cs .btog>span{display:flex;flex-direction:column;gap:2px}
+.cs .bshape{height:34px;border-radius:5px;background:var(--mute);opacity:.45;flex:none}
+.cs .btog.on .bshape{background:var(--acc);opacity:1}
+@media (max-width:1100px){.cs .bgrid{grid-template-columns:1fr}.cs .bside{position:static}}
+.cs .bq{margin-bottom:12px;flex:none}
+.cs .bzone{max-height:440px;overflow-y:auto}
+.cs .bchip[hidden]{display:none}
+.cs .bcode.bnew{background:var(--soft);color:var(--mute);display:grid;place-items:center;width:40px;height:40px;padding:0}
+.cs .bico{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--panel);color:var(--mute);flex:none}
+.cs .bico .i{width:19px;height:19px}
+.cs .btog.on .bico{background:var(--acc);color:#fff}
+html.dark .cs .btog.on .bico,:root[data-theme="dark"] .cs .btog.on .bico{color:#0b0b0c}
+.cs span.btog:not(.on){opacity:.6}
+
+/* ── Builder as a split editor: form on the left under a segmented control, preview on the right
+   with the status and the single primary action (the layout a CMS uses for "create post") ── */
+.cs .bed{display:grid;grid-template-columns:minmax(380px,480px) minmax(0,1fr);background:var(--panel);border-radius:var(--r);min-height:calc(100vh - 150px);overflow:hidden}
+.cs .bleft{display:flex;flex-direction:column;min-width:0;box-shadow:1px 0 0 var(--hair)}
+.cs .bmeta{padding:14px 20px;font:500 12px/1.4 var(--mono);color:var(--mute);box-shadow:0 1px 0 var(--hair)}
+.cs .bform{padding:18px 20px;flex:1;min-height:0;overflow-y:auto;max-height:calc(100vh - 270px)}
+.cs .bseg{display:flex;background:var(--soft);border-radius:10px;padding:3px;gap:2px;margin-bottom:18px}
+.cs .bseg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;border-radius:8px;padding:8px 6px;font-weight:600;font-size:13px;color:var(--sub);white-space:nowrap}
+.cs .bseg button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.10)}
+.cs .bseg button span{font:600 11px/1 var(--mono);padding:3px 6px;border-radius:999px;background:var(--accbg);color:var(--acc)}
+.cs .bfl{display:flex;align-items:baseline;gap:8px;font-weight:600;font-size:13px;margin:16px 0 8px}
+.cs .bfl:first-of-type{margin-top:0}
+.cs .bfl small{font-weight:400;color:var(--mute);font-size:12px}
+.cs .bfield{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px}
+.cs .bed .bcamps{grid-template-columns:1fr 1fr}
+.cs .bed .bzones{grid-template-columns:1fr;gap:10px}
+.cs .bed .bzone{min-height:0;max-height:none;padding:12px}
+.cs .bed .bzone.in{min-height:76px}
+.cs .bed .btogs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cs .bed .btog{min-width:0}
+.cs .bed .bnav{padding:12px 20px;box-shadow:0 -1px 0 var(--hair)}
+.cs .bright{padding:16px 28px 28px;min-width:0;overflow-y:auto;max-height:calc(100vh - 150px)}
+.cs .bptop{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.cs .bpl{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13px;color:var(--sub)}
+.cs .bst{margin-left:auto;font-size:13px;color:var(--mute)}.cs .bst b{color:var(--ink);font-weight:600}
+.cs .bttl{font:800 30px/1.15 var(--sans);letter-spacing:-.02em;margin:0 0 14px}
+.cs .bttl.ph{color:var(--mute)}
+.cs .bed .bpv{min-height:340px;border-radius:14px;margin-bottom:10px}
+.cs .bed .bpv img{max-height:440px}
+.cs .bpv0 b{display:block;color:var(--sub);font-size:15px;margin-bottom:4px}
+.cs .bed .bpvt{margin-bottom:18px}
+.cs .bpvm{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.cs .bed .beq b{font-size:22px}
+@media (max-width:1000px){.cs .bed{grid-template-columns:1fr}.cs .bleft{box-shadow:none}.cs .bform,.cs .bright{max-height:none}}
+.cs .fchips button.dim{opacity:.5}
+/* overview charts: horizontal stacked bars, day columns, one composition bar. Status colours keep their meaning. */
+.cs .hb{display:grid;grid-template-columns:108px 1fr 34px;align-items:center;gap:10px;margin-bottom:9px;font-size:13px}
+.cs .hbl{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs .hbt{display:flex;gap:2px;height:14px;min-width:6px}
+.cs .hbt i,.cs .sbar2 i{display:block;border-radius:4px;min-width:3px}
+.cs .hb b{text-align:right;font-size:12px}
+.cs i.ok{background:var(--okc)}.cs i.pl{background:color-mix(in srgb,var(--mute) 45%,transparent)}.cs i.bad{background:var(--badc)}
+.cs .lg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--sub)}
+.cs .lg span{display:inline-flex;align-items:center;gap:6px}.cs .lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.cs .lg b{margin-left:2px;color:var(--ink)}
+.cs .vc{display:flex;align-items:flex-end;gap:14px;height:132px;padding-top:4px}
+.cs .vcc{flex:1;max-width:88px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}
+.cs .vcc i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:var(--acc)}
+.cs .vcc b{font-size:12px}.cs .vcc span{font:500 11px/1 var(--mono);color:var(--mute)}
+.cs .sbar2{display:flex;gap:2px;height:22px}
+.cs i.s1{background:var(--acc)}.cs i.s2{background:color-mix(in srgb,var(--acc) 55%,var(--panel))}.cs i.s3{background:var(--part)}.cs i.s4{background:var(--warnc)}

@@ -57,3 +57,50 @@ types:
     source: product                         # reuses the product shot's image: no extra generation
     treatment: {layout: poster, headline: hero, cta: true}
     rules: {max_headline_chars: 32}
+
+  # The four types below are defined and renderable (they reuse the layouts above) but no sample
+  # campaign asks for them yet: add one to a brief's creative_types to build it.
+  lifestyle:
+    name: Lifestyle scene
+    purpose: The product in the moment it is for. Mood and context over features.
+    source: generate
+    models: [black-forest-labs/flux.2-pro]
+    shot:
+      subject: "a {audience.age} person, {audience.traits}, mid-routine with {product.name} ({product.description}) within reach"
+      setting: "a lived-in space in {market.name} that fits the audience, morning light, colours leaning {brand.accent}"
+      camera: "lifestyle editorial photography, 35 mm lens, natural light, gentle depth of field"
+      composition: "person off-centre, product clearly readable in the foreground third"
+    treatment: {layout: photo, headline: true, cta: true}
+    rules: {people: 1}
+
+  testimonial:
+    name: Customer testimonial
+    purpose: A customer's own words. The quote is the headline.
+    source: generate                        # a real campaign uses a consented customer photo
+    models: [black-forest-labs/flux.2-pro]
+    shot:
+      subject: "a {audience.age} customer, {audience.traits}, holding {product.name} ({product.description}), relaxed and candid"
+      setting: "their own home in {market.name}, soft window light"
+      camera: "candid smartphone portrait, natural skin texture, no retouching"
+      composition: "face and product both in the centre third"
+    treatment: {layout: native, headline: caption, cta: false, label: "#ad"}
+    rules: {disclosure: "#ad", people: 1, max_headline_chars: 40}
+
+  flatlay:
+    name: Flat lay
+    purpose: The product among the things it lives with. Strong for feed and catalogue.
+    source: generate
+    shot:
+      subject: "{product.name}: {product.description}, laid flat among a few everyday objects that suit {audience.traits}"
+      setting: "top-down on a clean surface in {brand.accent} tones, soft even daylight (no people, no hands)"
+      camera: "overhead flat-lay photography, 50 mm lens, soft shadows"
+      composition: "product in the centre, props arranged around it with generous spacing"
+    treatment: {layout: brand, headline: true, cta: true}
+    rules: {}
+
+  seasonal:
+    name: Seasonal promo
+    purpose: A dated offer or moment. Short message, built to be swapped often.
+    source: product                         # reuses the product shot's image: no extra generation
+    treatment: {layout: poster, headline: hero, cta: true}
+    rules: {max_headline_chars: 28}

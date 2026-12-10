@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+import yaml
 
 from engines.vanilla import studio
 
@@ -43,11 +44,11 @@ def post(url, body, user=None):
 
 
 def test_page_and_data_are_served_from_live_config(server):
-    url, _ = server
+    url, tmp = server
     html = urllib.request.urlopen(url + "/").read().decode()
     assert "window.STUDIO_EDIT = true" in html and "__DATA__" not in html
     code, r = post(url + "/api/snapshot", {})
-    assert code == 200 and set(r["result"]["config"]["markets"]) == {"us", "mx", "jp", "de"}
+    assert code == 200 and set(r["result"]["config"]["markets"]) == {p.stem for p in (tmp / "config" / "markets").glob("*.yaml")} >= {"us", "mx", "jp", "de"}
 
 
 def test_regional_edit_is_saved_as_one_line_and_audited(server):
@@ -82,7 +83,7 @@ def test_an_edit_that_breaks_the_config_is_rolled_back(server):
     f = tmp / "config/campaigns/spring-launch.yaml"
     before = f.read_text()
     code, r = post(url + "/api/config_set", {"path": "campaigns/spring-launch.yaml", "section": "markets",
-                                             "value": ["us", "fr"]}, user="carla@example.com")
+                                             "value": ["us", "zz"]}, user="carla@example.com")
     assert code == 400 and "not saved" in r["error"]
     assert f.read_text() == before
     assert json.loads((tmp / "audit.jsonl").read_text().splitlines()[-1])["action"] == "revert"
@@ -164,7 +165,8 @@ def test_cli_reads_like_a_sentence(tmp_path, capsys):
     assert main(["explain", "--campaign", "spring-launch", "--market", "jp", "--json"] + cfg) == 0
     assert json.loads(capsys.readouterr().out) == bare and bare["market"] == "jp"
     assert main(["explain", "--json"] + cfg) == 0                             # no arguments: every market
-    assert len(json.loads(capsys.readouterr().out)) == 6
+    rows = sum(len(yaml.safe_load(f.read_text())["markets"]) for f in (tmp_path / "config" / "campaigns").glob("*.yaml"))
+    assert len(json.loads(capsys.readouterr().out)) == rows >= 6            # one row per campaign x market
     assert main(["set", "markets/jp.yaml", "locale", "en-US"] + cfg) == 3      # the local user isn't on a team
     assert "use --as" in capsys.readouterr().err
     assert main(["set", "markets/jp.yaml", "overrides.acme.marketing.cta", "今すぐチェック", "--as", "yuki@example.com"] + cfg) == 0

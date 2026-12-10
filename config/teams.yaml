@@ -35,7 +35,7 @@ grants:
   - {team: partnerships, actions: [create, update, delete], to: ["partners/*.yaml"]}
   - {team: channels, actions: [create, update, delete], to: ["channels/*.yaml"]}
   - {team: campaigns, actions: [create, update, delete], to: ["campaigns/*.yaml"]}
-  - {team: regional-na, actions: [update], to: [markets/us.yaml]}
-  - {team: regional-latam, actions: [update], to: [markets/mx.yaml]}
-  - {team: regional-apac, actions: [update], to: [markets/jp.yaml]}
-  - {team: regional-emea, actions: [update], to: [markets/de.yaml]}
+  - {team: regional-na, actions: [update], to: [markets/us.yaml, markets/ca.yaml]}
+  - {team: regional-latam, actions: [update], to: [markets/mx.yaml, markets/br.yaml]}
+  - {team: regional-apac, actions: [update], to: [markets/jp.yaml, markets/kr.yaml, markets/in.yaml, markets/au.yaml]}
+  - {team: regional-emea, actions: [update], to: [markets/de.yaml, markets/uk.yaml, markets/fr.yaml, markets/es.yaml]}

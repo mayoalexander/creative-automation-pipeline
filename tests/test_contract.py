@@ -61,9 +61,9 @@ def test_validation_rejects_unknown_market(tmp_path):
     def edit(d):
         f = d / "campaigns/spring-launch.yaml"
         data = yaml.safe_load(f.read_text())
-        data["markets"].append("fr")
+        data["markets"].append("zz")
         f.write_text(yaml.safe_dump(data, allow_unicode=True))
-    with pytest.raises(ValidationError, match="unknown market 'fr'"):
+    with pytest.raises(ValidationError, match="unknown market 'zz'"):
         load_validated(_broken_config(tmp_path, edit))
 
 

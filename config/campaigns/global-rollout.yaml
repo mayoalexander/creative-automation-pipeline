@@ -1,0 +1,25 @@
+# Campaign brief: one product, every configured market. Shows the fan-out at scale:
+# 1 brief x 12 markets x 2 products x 4 creative types x 3 ratios = 288 ads.
+id: global-rollout
+name: Global Rollout
+brand: acme
+sub_brand: acme-fresh
+message: Feel fresh all day
+localized_messages:
+  es-MX: Frescura todo el día
+  es-ES: Frescura todo el día
+  pt-BR: Frescor o dia todo
+  fr-FR: Fraîcheur toute la journée
+  de-DE: Frisch durch den Tag
+  ja-JP: 一日中、さわやかに
+  ko-KR: 하루 종일 상쾌하게
+products:
+  - id: shampoo
+    name: Acme Fresh Shampoo
+    description: a teal shampoo bottle with a white cap, citrus and mint
+  - id: lotion
+    name: Acme Fresh Body Lotion
+    description: a white pump bottle of body lotion with teal label, aloe leaves
+markets: [us, ca, mx, br, uk, fr, de, es, jp, kr, in, au]
+creative_types: [product, influencer, ugc, poster]
+channels: [social]

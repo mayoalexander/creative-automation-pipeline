@@ -1,0 +1,12 @@
+id: es
+name: Spain
+region: emea
+locale: es-ES
+audience:
+  age: 18-44
+  traits: [city living, gym-goers]
+overrides:
+  acme:
+    marketing: {cta: Comprar ahora}
+    legal: {banned_words: [garantizado, garantizada, milagro]}
+affiliate_program: {enabled: false}

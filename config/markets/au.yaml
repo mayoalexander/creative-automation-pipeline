@@ -1,0 +1,11 @@
+id: au
+name: Australia
+region: apac
+locale: en-AU
+audience:
+  age: 25-44
+  traits: [active, sun-aware]
+overrides:
+  acme:
+    marketing: {cta: Shop now}
+affiliate_program: {enabled: false}
