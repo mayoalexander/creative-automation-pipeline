@@ -8,6 +8,7 @@ A proof of concept that turns **one campaign brief** into **localized, on-brand 
 
 <p align="center"><a href="https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.0/creative-kit-demo.mp4"><img src="docs/demo-poster.jpg" width="720" alt="Watch the demo video (3:29)"></a></p>
 
+- **[Studio tour (0:46)](https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.1/creative-studio-tour.mp4)**: the live Studio in one pass: 96 ads from one brief, filtering, Japan's own rules, Mexico held by legal, team ownership, costs, and the four interfaces.
 - **[Demo video (3:29)](https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.0/creative-kit-demo.mp4)**: the architecture, the code, the four creative types, the Studio, the four interfaces, setup, and cost controls. Narrated; every screen is real output.
 - **[Creative Studio (live, read-only)](https://heyiris.io/s/5MR8TrPlP9DZNMOlFa1djb5LviSgCBdlsIpwCkNb)**: every campaign, market, creative and approval from the last real run, plus the configuration and who owns each part.
 - **Edit it yourself:** `creative-kit studio` serves the same Studio on localhost with editing, checked by team permissions and audited ([how it works](#editing-in-the-browser-the-studio)).

@@ -456,7 +456,10 @@
   root.addEventListener('change', function (ev) { var t = ev.target; if (t.matches('select[data-f]')) { S.dFilter[t.getAttribute('data-f')] = t.value; render() } });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { closeDw(); $('#cs-lb').removeAttribute('open') } });
   $('#cs-theme').addEventListener('click', function () { var r = document.documentElement, dark = !(r.classList.contains('dark') || (!r.classList.contains('light') && matchMedia('(prefers-color-scheme: dark)').matches)); r.classList.toggle('dark', dark); r.classList.toggle('light', !dark); r.setAttribute('data-theme', dark ? 'dark' : 'light') });
-  window.addEventListener('hashchange', render);
+  /* a new page starts at its top; only the section changed, so keep the scroll if just the market/tab changed */
+  var pageKey = function () { var h = (location.hash || '#/overview').split('/'); return h[1] === 'config' ? 'config/' + (h[2] || '') : h[1] };
+  var lastPage = pageKey();
+  window.addEventListener('hashchange', function () { var pg = pageKey(); if (pg !== lastPage) window.scrollTo(0, 0); lastPage = pg; render() });
   render();
 })();
 </script>
