@@ -16,7 +16,7 @@ import itertools
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
 
 # (path, face index) per role and script; first one that exists wins. macOS first, then Linux.
 FONTS = {
@@ -203,9 +203,13 @@ def pill(canvas, text, x, y, size, bg, fg, right=False):
 # ------------------------------------------------------------------ the ad
 def render_static(source: Image.Image, fmt: dict, brand: dict, partner: dict | None,
                   message: str, cta: str | None, disclaimers: list[str], root: Path,
-                  safe_zone: float = 0.06, standard: dict | None = None) -> tuple[Image.Image, dict, Image.Image | None]:
+                  safe_zone: float = 0.06, standard: dict | None = None,
+                  meta: dict | None = None) -> tuple[Image.Image, dict, Image.Image | None]:
     """Returns (creative, layout, logo). layout + logo let brand_check verify the pixels.
-    `standard` is the creative type from creative_standards.yaml; its treatment picks the finish."""
+    `standard` is the creative type from creative_standards.yaml; its treatment picks the finish.
+    `meta` (kicker, sub-label, tag) is only read by the editorial finish."""
+    if (standard or {}).get("treatment", {}).get("layout") == "editorial":
+        return render_editorial(source, fmt, brand, partner, message, cta, disclaimers, root, safe_zone, standard, meta or {})
     W, H = fmt["width"], fmt["height"]
     treatment = (standard or {}).get("treatment", {})
     family = treatment.get("layout", "brand")
@@ -347,3 +351,243 @@ def render_static(source: Image.Image, fmt: dict, brand: dict, partner: dict | N
         "label": label, "synthetic_label": synthetic,
     }
     return canvas.convert("RGB"), layout, logo_img
+
+
+# ------------------------------------------------------------------ editorial
+# A quieter, premium finish: deep brand-tinted ground, the photo standing as a print on a
+# perspective line-grid floor, a serif headline whose last line is italic, mono labels.
+# Every colour comes from the brand config (primary → ground + floor, accent → rule + italic).
+EDITORIAL_FONTS = {
+    ("serif", "latin"): [("/System/Library/Fonts/Supplemental/Georgia.ttf", 0), ("/usr/share/fonts/truetype/freefont/FreeSerif.ttf", 0),
+                         ("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", 0)],
+    ("italic", "latin"): [("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", 0), ("/usr/share/fonts/truetype/freefont/FreeSerifItalic.ttf", 0),
+                          ("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", 0)],
+    ("serif", "cjk"): [("/System/Library/Fonts/ヒラギノ明朝 ProN.ttc", 0), ("/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc", 0)],
+    ("italic", "cjk"): [("/System/Library/Fonts/ヒラギノ明朝 ProN.ttc", 0), ("/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc", 0)],
+    ("mono", "latin"): [("/System/Library/Fonts/Menlo.ttc", 0), ("/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf", 0),
+                        ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", 0)],
+    ("mono", "cjk"): [("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 0), ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 0)],
+}
+
+
+def efont(role: str, text: str, size: int) -> ImageFont.ImageFont:
+    for path, index in EDITORIAL_FONTS[(role, "cjk" if _is_cjk(text) else "latin")] + [FALLBACK]:
+        if Path(path).exists():
+            return ImageFont.truetype(path, size, index=index)
+    return ImageFont.load_default(size)
+
+
+def _mix(a, b, t: float):
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def spaced(draw, xy, text: str, f, fill, tracking: float) -> float:
+    """Letterspaced text (mono labels). Returns the x where it ends."""
+    x, y = xy
+    for ch in text:
+        draw.text((x, y), ch, font=f, fill=fill)
+        x += draw.textlength(ch, font=f) + tracking
+    return x - tracking
+
+
+def headline_lines(draw, message: str, size: int, box_w: int) -> list[str]:
+    """Two (or more) lines; the last is set in italic. Latin gets a closing full stop."""
+    text = message.strip()
+    if not _is_cjk(text) and text[-1].isalnum():
+        text += "."
+    f = efont("serif", text, size)
+    lines = wrap(draw, text, f, box_w)
+    if len(lines) == 1:                          # force the editorial two-line rhythm
+        units, joiner = _units(draw, text, f, box_w, split=False)
+        if len(units) > 1:
+            best = min(range(1, len(units)), key=lambda k: abs(draw.textlength(joiner.join(units[:k]), font=f)
+                                                               - draw.textlength(joiner.join(units[k:]), font=f)))
+            lines = [joiner.join(units[:best]), joiner.join(units[best:])]
+    return lines
+
+
+def render_editorial(source, fmt, brand, partner, message, cta, disclaimers, root, safe_zone, standard, meta):
+    W, H = fmt["width"], fmt["height"]
+    colors = brand["assets"]["colors"]
+    primary, accent, text_rgb = hex_rgb(colors["primary"]), hex_rgb(colors.get("accent", colors["text"])), hex_rgb(colors["text"])
+    kind, unit = layout_for(W, H), min(W, H)
+    m = round(unit * max(safe_zone, 0.085))
+    ground = _mix((0, 0, 0), primary, 0.30)                      # deep, hue-biased brand ground
+    muted = _mix(ground, text_rgb, 0.58)
+    S = 2                                                         # supersample the drawing layer
+
+    # ── geometry per ratio: horizon, the print (card) and the text column
+    if kind == "story":
+        horizon, card_h, card_cx, base_t = 0.71, 0.33, 0.5, 0.26
+        col = (m, round(H * 0.155), W - 2 * m)
+        logo_y = round(H * 0.075)
+    elif kind == "split":
+        horizon, card_h, card_cx, base_t = 0.60, 0.70, 0.70, 0.42
+        col = (round(m * 1.2), round(H * 0.25), round(W * 0.47) - m)
+        logo_y = round(m * 0.9)
+    else:
+        horizon, card_h, card_cx, base_t = 0.64, 0.54, 0.735, 0.40
+        col = (m, round(H * 0.235), round(W * 0.52) - m)
+        logo_y = m
+    yh = round(H * horizon)
+
+    # ── 1. ground + floor
+    canvas = Image.new("RGB", (W, H), ground)
+    d0 = ImageDraw.Draw(canvas)
+    top = _mix(ground, (0, 0, 0), 0.25)
+    for row in range(yh):                                         # sky: a touch darker at the top
+        d0.line([(0, row), (W, row)], fill=_mix(top, ground, row / max(yh - 1, 1)))
+    solid = 0.06                                                  # last 6% of the floor is pure brand colour
+    for row in range(yh, H):
+        t = (row - yh) / max(H - yh - 1, 1)
+        d0.line([(0, row), (W, row)], fill=_mix(ground, primary, min(1.0, (t / (1 - solid)) ** 1.6)))
+
+    # ── 2. perspective line grid on the floor (vanishing point above the print)
+    grid = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grid)
+    vx, vy = card_cx * W * S, (yh - H * 0.10) * S
+    step = unit * 0.085 * S
+    lw = max(1, round(unit / 1080 * S * 1.2))
+    n = int(3 * W * S / step)
+    for i in range(-n, n + 1):                                    # rays to the bottom edge
+        bx = vx + i * step * 1.9
+        gd.line([(vx, vy), (bx, H * S)], fill=accent + (52,), width=lw)
+    depth = H - yh
+    for k in range(1, 14):                                        # cross lines, closer together far away
+        y = (yh + depth * (k / 13) ** 1.9) * S
+        gd.line([(0, y), (W * S, y)], fill=accent + (round(14 + 26 * k / 13),), width=lw)
+    gd.rectangle((0, 0, W * S, yh * S), fill=(0, 0, 0, 0))          # nothing above the horizon
+    gd.line([(0, yh * S), (W * S, yh * S)], fill=accent + (60,), width=lw)
+    grid = grid.resize((W, H), Image.LANCZOS)
+    fade = Image.linear_gradient("L").resize((W, H - yh))          # lines fade in toward the viewer
+    gmask = Image.new("L", (W, H), 255)
+    gmask.paste(fade.point(lambda v: round(90 + 165 * v / 255)), (0, yh))
+    grid.putalpha(ImageChops.multiply(grid.getchannel("A"), gmask))
+    canvas = canvas.convert("RGBA")
+    canvas.alpha_composite(grid)
+
+    # ── 3. the print: the product photo cropped to a portrait card, standing on the floor
+    ch = round(H * card_h)
+    cw = round(ch * 0.66)
+    s = ch / source.height
+    crop_w = round(cw / s)
+    sx = (source.width - crop_w) // 2
+    card = source.crop((sx, 0, sx + crop_w, source.height)).resize((cw, ch), Image.LANCZOS)
+    base = yh + round((H - yh) * base_t)
+    cx0, cy0 = round(card_cx * W - cw / 2), base - ch
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    sd.ellipse((cx0 - cw * 0.10, base - unit * 0.018, cx0 + cw * 1.10, base + unit * 0.035), fill=(0, 0, 0, 150))
+    sd.rectangle((cx0 + unit * 0.02, cy0 + unit * 0.04, cx0 + cw + unit * 0.02, base), fill=(0, 0, 0, 90))
+    canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(unit * 0.022)))
+    refl_h = min(round(ch * 0.22), H - base - 2)                  # faint reflection in the glossy floor
+    if refl_h > 4:
+        refl = card.crop((0, ch - refl_h, cw, ch)).transpose(Image.FLIP_TOP_BOTTOM).convert("RGBA")
+        ra = Image.linear_gradient("L").resize((cw, refl_h)).point(lambda v: round((255 - v) * 0.16))
+        refl.putalpha(ra)
+        canvas.alpha_composite(refl, (cx0, base + 2))
+    canvas.paste(card, (cx0, cy0))
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((cx0, cy0, cx0 + cw - 1, ch + cy0 - 1), outline=_mix(ground, accent, 0.45), width=max(1, round(unit / 1080)))
+
+    # ── 4. masthead: logo (+ × partner) and a small mono tag
+    x0 = col[0]
+    logo_h = round(unit * (0.050 if kind == "story" else 0.056))
+    logo_box, logo_img = paste_logo(canvas, root / brand["assets"]["logo"], logo_h, x0, logo_y)
+    tx, partner_box = x0 + logo_box[2], None
+    if partner and partner.get("assets", {}).get("logo"):
+        xf = efont("mono", "×", round(logo_h * 0.5))
+        draw.text((tx + logo_h * 0.35, logo_y + logo_h / 2), "×", font=xf, fill=muted, anchor="lm")
+        partner_box, _ = paste_logo(canvas, root / partner["assets"]["logo"], round(logo_h * 0.72),
+                                    round(tx + logo_h * 0.85), logo_y + round(logo_h * 0.14))
+        tx = partner_box[0] + partner_box[2]
+    msize = max(12, round(unit * 0.019))
+    mf = efont("mono", "A", msize)
+    tag = (meta.get("tag") or brand.get("name", "")).upper()
+    draw.line([(tx + logo_h * 0.45, logo_y + logo_h * 0.2), (tx + logo_h * 0.45, logo_y + logo_h * 0.8)], fill=muted, width=1)
+    spaced(draw, (tx + logo_h * 0.75, logo_y + logo_h / 2 - msize * 0.62), tag, mf, muted, msize * 0.22)
+
+    # ── 5. accent rule + kicker
+    x, y, bw = col
+    rule_w = round(unit * 0.06)
+    draw.rectangle((x, y, x + rule_w, y + max(2, round(unit * 0.003))), fill=accent)
+    y += round(unit * 0.03)
+    kicker = meta.get("kicker", "").upper()
+    if kicker:
+        spaced(draw, (x, y), kicker, mf, accent, msize * 0.32)
+        y += round(msize * 2.4)
+
+    # ── 6. headline: serif, last line italic in the accent colour
+    start = round(unit * (0.105 if kind == "story" else 0.112 if kind == "square" else 0.10))
+    minimum = round(unit * 0.045)
+    for max_lines in (2, 3):                                      # two lines if any size allows it
+        size = start
+        while size > minimum:
+            lines = headline_lines(draw, message, size, bw)
+            fonts = [efont("italic" if i == len(lines) - 1 and len(lines) > 1 else "serif", l, size) for i, l in enumerate(lines)]
+            if len(lines) <= max_lines and all(draw.textlength(l, font=f) <= bw for l, f in zip(lines, fonts)):
+                break
+            size -= 2
+        if size > minimum:
+            break
+    lh = round(size * (1.18 if _is_cjk(message) else 1.04))
+    head_top = y
+    for i, (line, f) in enumerate(zip(lines, fonts)):
+        italic = i == len(lines) - 1 and len(lines) > 1
+        draw.text((x - round(size * 0.04), y), line, font=f, fill=accent if italic else text_rgb)
+        y += lh
+    text_bg = mean_colour(canvas, (x, head_top, x + bw, y))
+    worst = min((text_rgb, accent) if len(lines) > 1 else (text_rgb,), key=lambda c: _contrast(c, text_bg))
+
+    # ── 7. sub-label: product · market, muted letterspaced mono
+    y += round(size * 0.30)
+    sub = meta.get("sub", "").upper()
+    if sub:
+        ssize = msize
+        while ssize > 11 and draw.textlength(sub, font=efont("mono", sub, ssize)) + len(sub) * ssize * 0.28 > bw:
+            ssize -= 1
+        spaced(draw, (x, y), sub, efont("mono", sub, ssize), muted, ssize * 0.28)
+        y += round(ssize * 1.2)
+
+    # ── 8. call to action: words and a hairline, not a button
+    if cta and (standard or {}).get("treatment", {}).get("cta", True):
+        csize = max(16, round(unit * 0.030))
+        cf = efont("serif", cta, csize)
+        label = f"{cta}  →"
+        cy = y + round(unit * 0.07) if kind == "story" else H - m - round(csize * 1.6) - (round(msize * 1.5) * len(disclaimers))
+        draw.text((x, cy), label, font=cf, fill=text_rgb)
+        uw = draw.textlength(label, font=cf)
+        draw.line([(x, cy + csize * 1.35), (x + uw, cy + csize * 1.35)], fill=accent, width=max(1, round(unit / 700)))
+
+    # ── 9. disclaimers, small, muted, bottom of the text side
+    if disclaimers:
+        dy = H - m - round(msize * 1.5) * len(disclaimers) + (round(msize * 0.3) if kind != "story" else 0)
+        for dtext in disclaimers:
+            draw.text((x, dy), dtext, font=efont("mono", dtext, msize), fill=_mix(ground, text_rgb, 0.85))
+            dy += round(msize * 1.5)
+
+    # a pixel the layout guarantees is pure brand colour: the floor's solid foreground
+    out = canvas.convert("RGB")
+    sample = None
+    for sxp in range(W - 3, 2, -7):
+        p = out.getpixel((sxp, H - 3))
+        if max(abs(a - b) for a, b in zip(p, primary)) <= 2:
+            sample = (sxp, H - 3)
+            break
+
+    layout = {
+        "kind": kind, "family": "editorial", "size": (W, H), "logo_box": logo_box, "partner_box": partner_box,
+        "band_color": primary, "brand_sample": sample or (W - 3, H - 3), "text_color": worst, "text_bg": text_bg,
+        "headline_font_size": size, "headline_lines": len(lines), "min_headline": minimum,
+        "label": None, "synthetic_label": None,
+    }
+    return out, layout, logo_img
+
+
+def _contrast(a, b) -> float:
+    def lum(rgb):
+        c = [v / 255 for v in rgb]
+        c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)

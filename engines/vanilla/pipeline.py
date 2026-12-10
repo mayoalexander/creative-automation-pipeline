@@ -37,6 +37,7 @@ class MarketPlan:
     message_source: str          # brief | translated | fallback_en
     cta: str | None
     legal_findings: list = field(default_factory=list)
+    campaign: dict = field(default_factory=dict, repr=False)   # for editorial labels (name, product list)
 
     @property
     def blocked(self) -> bool:
@@ -70,7 +71,7 @@ def resolve_phase(cfg: Config, campaign: dict, markets: list[str], translator) -
                                ctx.banned_words())
         if findings:
             log.warning("[%s] LEGAL BLOCK: %s", m, ", ".join(f["word"] for f in findings))
-        plans.append(MarketPlan(ctx, message, source, cta, findings))
+        plans.append(MarketPlan(ctx, message, source, cta, findings, campaign))
     return plans
 
 
@@ -211,9 +212,21 @@ def _open(path: str) -> Image.Image:
     return Image.open(path).convert("RGB")
 
 
+def editorial_meta(d: Deliverable, plan: MarketPlan) -> dict:
+    """Labels the editorial finish prints: kicker (campaign · n / total), product · market, brand tag."""
+    products = plan.campaign.get("products", [])
+    ids = [p["id"] for p in products]
+    name = next((p.get("name") for p in products if p["id"] == d.product), d.product)
+    n = f" · {ids.index(d.product) + 1:02d} / {len(ids):02d}" if d.product in ids else ""
+    return {"kicker": f"{plan.campaign.get('name', '')}{n}".strip(" ·"),
+            "sub": f"{name} · {plan.ctx.market.get('name', plan.ctx.id)}",
+            "tag": plan.ctx.brand.get("name", "")}
+
+
 def generate_static(d: Deliverable, image: Image.Image, plan: MarketPlan, root: Path):
+    meta = editorial_meta(d, plan) if d.standard.get("treatment", {}).get("layout") == "editorial" else None
     return render_static(image, d.format, plan.ctx.brand, plan.ctx.partner, plan.message, plan.cta,
-                         plan.ctx.disclaimers(), root, d.safe_zone, d.standard)
+                         plan.ctx.disclaimers(), root, d.safe_zone, d.standard, meta)
 
 
 # asset type -> generator. Anything a channel asks for that isn't here is "planned".

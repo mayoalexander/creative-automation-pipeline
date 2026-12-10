@@ -129,7 +129,7 @@ def render_creatives(task: dict) -> dict:
     campaign = cfg.campaigns[task["campaign_id"]]
     p, prod = task["plan"], task["product"]
     plan = MarketPlan(resolve_market(cfg, campaign, p["market"]), p["message"], p["message_source"],
-                      p["cta"], p["legal_findings"])
+                      p["cta"], p["legal_findings"], campaign)
     mine = {s["creative"]: s for s in task.get("sources", [])
             if s["market"] == p["market"] and s["product"] == prod["id"]}
     return {"items": [produce(d, plan, mine.get(d.source, {}), cfg.root, _out(task))
@@ -160,7 +160,7 @@ def report(state: State) -> dict:
     cfg = _cfg(state["config_dir"])
     campaign = cfg.campaigns[state["campaign_id"]]
     plans = [MarketPlan(resolve_market(cfg, campaign, p["market"]), p["message"], p["message_source"],
-                        p["cta"], p["legal_findings"]) for p in state["plans"]]
+                        p["cta"], p["legal_findings"], campaign) for p in state["plans"]]
     sources = {(s["market"], s["product"], s["creative"]): s for s in state.get("sources", [])}
     out = _out(state)
     write_market_files(plans, out)

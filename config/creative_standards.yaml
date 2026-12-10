@@ -57,3 +57,10 @@ types:
     source: product                         # reuses the product shot's image: no extra generation
     treatment: {layout: poster, headline: hero, cta: true}
     rules: {max_headline_chars: 32}
+
+  editorial:
+    name: Editorial · grid
+    purpose: Premium, quiet. The product photo stands as a print on a line-grid floor; serif headline, mono labels.
+    source: product                         # reuses the product shot's image: no extra generation
+    treatment: {layout: editorial, headline: serif, cta: true}
+    rules: {}
