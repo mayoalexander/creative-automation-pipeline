@@ -142,3 +142,51 @@ def test_a_refused_model_falls_through_to_the_next():
             raise ProviderError("refused (content_filter)")
     img = ChainImageProvider([Refuses(), MockImageProvider()]).generate("a person", {"name": "x y"})
     assert img.size == (1024, 1024)
+
+
+# ---------------------------------------------------------------- cutout (background removal)
+def test_cutout_mask_is_sane_on_the_bundled_shampoo_photo():
+    from PIL import Image
+    from engines.vanilla.cutout import BorderBackend, mask_quality, remove_background
+    photo = Image.open(ROOT / "assets/products/shampoo.png").convert("RGB")
+    rgba = remove_background(photo, BorderBackend())            # the dependency-free backend: no model needed
+    q = mask_quality(rgba)
+    assert rgba.mode == "RGBA" and rgba.size == photo.size
+    assert q["ok"] and 0.08 <= q["cover"] <= 0.85 and q["border"] < 0.5
+    assert rgba.getpixel((5, 5))[3] == 0                        # a corner is background
+    assert rgba.getpixel((photo.width // 2, round(photo.height * 0.6)))[3] == 255   # the bottle is kept
+
+
+def test_a_poor_cutout_falls_back_to_the_card_and_says_so(tmp_path, cfg, monkeypatch):
+    from PIL import Image
+    monkeypatch.setenv("CUTOUT_BACKEND", "border")              # no model in tests
+    from engines.vanilla.render import render_static
+    brand = resolve_market(cfg, cfg.campaigns["spring-launch"], "us").brand
+    flat = Image.new("RGB", (600, 600), (200, 220, 210))        # nothing to cut out: mask covers 0%
+    std = {"treatment": {"layout": "editorial", "headline": "serif", "cta": True, "cutout": True}, "rules": {}}
+    fmt = {"id": "1x1", "width": 540, "height": 540}
+    img, layout, _ = render_static(
+        flat, fmt, brand, None, "Feel fresh all day", "Shop now", [], ROOT, standard=std)
+    assert layout["cutout"].startswith("fallback")
+    card_std = {"treatment": {**std["treatment"], "cutout": False}, "rules": {}}
+    card, card_layout, _ = render_static(flat, fmt, brand, None, "Feel fresh all day", "Shop now", [], ROOT, standard=card_std)
+    assert "cutout" not in card_layout and img.tobytes() == card.tobytes()   # the fallback IS the card treatment
+
+
+def test_cutout_is_cached_by_image_and_backend(tmp_path):
+    from PIL import Image
+    from engines.vanilla.cutout import BorderBackend, cutout
+
+    class Counting(BorderBackend):
+        calls = 0
+
+        def remove(self, img):
+            Counting.calls += 1
+            return super().remove(img)
+
+    photo = Image.open(ROOT / "assets/products/shampoo.png").convert("RGB").resize((256, 256))
+    first, a = cutout(photo, tmp_path, Counting())
+    second, b = cutout(photo, tmp_path, Counting())
+    assert (a["cached"], b["cached"], Counting.calls) == (False, True, 1)
+    assert first.tobytes() == second.tobytes()
+    assert len(list((tmp_path / "assets/generated/_cutouts").glob("*-border.png"))) == 1

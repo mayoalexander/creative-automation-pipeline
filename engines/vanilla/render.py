@@ -406,6 +406,45 @@ def headline_lines(draw, message: str, size: int, box_w: int) -> list[str]:
     return lines
 
 
+def _stand_cutout(canvas, rgba, W, H, unit, kind, cx, card_h, base):
+    """Composite a cut-out product (RGBA) standing at `base` on the floor: contact shadow, faint
+    reflection, then the product. Sized from the card slot so the text column stays clear."""
+    # edge clean-up at source resolution: the model's matte is upsampled from ~320 px, so its
+    # contour is stair-stepped and carries a fringe of studio colour. Blur it, then re-cut the
+    # contour steeply a little inside the 50% line: smooth edge, no halo.
+    r = max(rgba.size) / 300
+    alpha = rgba.getchannel("A").filter(ImageFilter.GaussianBlur(r)).point(lambda v: max(0, min(255, round((v - 150) * 255 / 50))))
+    box = alpha.getbbox()
+    rgba = rgba.copy()
+    rgba.putalpha(alpha)
+    obj = rgba.crop(box)
+    max_h = card_h * (1.0 if kind == "story" else 0.90)
+    max_w = W * (0.62 if kind == "story" else 0.40 if kind == "square" else 0.36)
+    s = min(max_h / obj.height, max_w / obj.width)
+    obj = obj.resize((max(1, round(obj.width * s)), max(1, round(obj.height * s))), Image.LANCZOS)
+    a = obj.getchannel("A")
+    ow, oh = obj.size
+    x0, y0 = round(cx * W - ow / 2), base - oh
+    x0 = min(x0, W - ow - round(unit * 0.04))
+    # contact shadow: a wide soft pool plus a tight dark line where the product meets the floor
+    foot = a.crop((0, round(oh * 0.94), ow, oh)).getbbox() or (0, 0, ow, 1)
+    fx0, fx1 = x0 + foot[0], x0 + foot[2]
+    fw = fx1 - fx0
+    pool = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(pool).ellipse((fx0 - fw * 0.22, base - unit * 0.020, fx1 + fw * 0.30, base + unit * 0.034), fill=(0, 0, 0, 150))
+    canvas.alpha_composite(pool.filter(ImageFilter.GaussianBlur(unit * 0.024)))
+    tight = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(tight).ellipse((fx0 - fw * 0.02, base - unit * 0.011, fx1 + fw * 0.02, base + unit * 0.010), fill=(0, 0, 0, 235))
+    canvas.alpha_composite(tight.filter(ImageFilter.GaussianBlur(unit * 0.006)))
+    refl_h = min(round(oh * 0.26), H - base - 2)                  # faint reflection in the glossy floor
+    if refl_h > 4:
+        refl = obj.crop((0, oh - refl_h, ow, oh)).transpose(Image.FLIP_TOP_BOTTOM)
+        fade = Image.linear_gradient("L").resize((ow, refl_h)).point(lambda v: round((255 - v) * 0.20))
+        refl.putalpha(ImageChops.multiply(refl.getchannel("A"), fade))
+        canvas.alpha_composite(refl.filter(ImageFilter.GaussianBlur(unit * 0.002)), (x0, base + 1))
+    canvas.alpha_composite(obj, (x0, y0))
+
+
 def render_editorial(source, fmt, brand, partner, message, cta, disclaimers, root, safe_zone, standard, meta):
     W, H = fmt["width"], fmt["height"]
     colors = brand["assets"]["colors"]
@@ -466,29 +505,41 @@ def render_editorial(source, fmt, brand, partner, message, cta, disclaimers, roo
     canvas = canvas.convert("RGBA")
     canvas.alpha_composite(grid)
 
-    # ── 3. the print: the product photo cropped to a portrait card, standing on the floor
-    ch = round(H * card_h)
-    cw = round(ch * 0.66)
-    s = ch / source.height
-    crop_w = round(cw / s)
-    sx = (source.width - crop_w) // 2
-    card = source.crop((sx, 0, sx + crop_w, source.height)).resize((cw, ch), Image.LANCZOS)
+    # ── 3. the product: cut out and standing on the floor (treatment.cutout), else the photo as a print
     base = yh + round((H - yh) * base_t)
-    cx0, cy0 = round(card_cx * W - cw / 2), base - ch
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.ellipse((cx0 - cw * 0.10, base - unit * 0.018, cx0 + cw * 1.10, base + unit * 0.035), fill=(0, 0, 0, 150))
-    sd.rectangle((cx0 + unit * 0.02, cy0 + unit * 0.04, cx0 + cw + unit * 0.02, base), fill=(0, 0, 0, 90))
-    canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(unit * 0.022)))
-    refl_h = min(round(ch * 0.22), H - base - 2)                  # faint reflection in the glossy floor
-    if refl_h > 4:
-        refl = card.crop((0, ch - refl_h, cw, ch)).transpose(Image.FLIP_TOP_BOTTOM).convert("RGBA")
-        ra = Image.linear_gradient("L").resize((cw, refl_h)).point(lambda v: round((255 - v) * 0.16))
-        refl.putalpha(ra)
-        canvas.alpha_composite(refl, (cx0, base + 2))
-    canvas.paste(card, (cx0, cy0))
+    cut_note = None
+    if (standard or {}).get("treatment", {}).get("cutout"):
+        from .cutout import cutout
+        rgba, info = cutout(source, root)
+        if info["ok"]:
+            cut_note = info["backend"]
+            _stand_cutout(canvas, rgba, W, H, unit, kind, card_cx, round(H * card_h), base)
+        else:
+            cut_note = f"fallback ({info['backend']}: {info['reason']})"
     draw = ImageDraw.Draw(canvas)
-    draw.rectangle((cx0, cy0, cx0 + cw - 1, ch + cy0 - 1), outline=_mix(ground, accent, 0.45), width=max(1, round(unit / 1080)))
+    if cut_note is None or cut_note.startswith("fallback"):
+        # the print: the product photo cropped to a portrait card, standing on the floor
+        ch = round(H * card_h)
+        cw = round(ch * 0.66)
+        s = ch / source.height
+        crop_w = round(cw / s)
+        sx = (source.width - crop_w) // 2
+        card = source.crop((sx, 0, sx + crop_w, source.height)).resize((cw, ch), Image.LANCZOS)
+        cx0, cy0 = round(card_cx * W - cw / 2), base - ch
+        shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shadow)
+        sd.ellipse((cx0 - cw * 0.10, base - unit * 0.018, cx0 + cw * 1.10, base + unit * 0.035), fill=(0, 0, 0, 150))
+        sd.rectangle((cx0 + unit * 0.02, cy0 + unit * 0.04, cx0 + cw + unit * 0.02, base), fill=(0, 0, 0, 90))
+        canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(unit * 0.022)))
+        refl_h = min(round(ch * 0.22), H - base - 2)                  # faint reflection in the glossy floor
+        if refl_h > 4:
+            refl = card.crop((0, ch - refl_h, cw, ch)).transpose(Image.FLIP_TOP_BOTTOM).convert("RGBA")
+            ra = Image.linear_gradient("L").resize((cw, refl_h)).point(lambda v: round((255 - v) * 0.16))
+            refl.putalpha(ra)
+            canvas.alpha_composite(refl, (cx0, base + 2))
+        canvas.paste(card, (cx0, cy0))
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle((cx0, cy0, cx0 + cw - 1, ch + cy0 - 1), outline=_mix(ground, accent, 0.45), width=max(1, round(unit / 1080)))
 
     # ── 4. masthead: logo (+ × partner) and a small mono tag
     x0 = col[0]
@@ -581,6 +632,8 @@ def render_editorial(source, fmt, brand, partner, message, cta, disclaimers, roo
         "headline_font_size": size, "headline_lines": len(lines), "min_headline": minimum,
         "label": None, "synthetic_label": None,
     }
+    if cut_note:
+        layout["cutout"] = cut_note
     return out, layout, logo_img
 
 

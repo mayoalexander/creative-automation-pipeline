@@ -39,8 +39,10 @@ def build_report(engine: str, cfg, campaign: dict, plans, sources: dict, items: 
         if i["status"] == "planned":
             planned_by_type[i["asset_type"]] += 1
 
+    cutouts = Counter("fallback" if str(i["cutout"]).startswith("fallback") else str(i["cutout"])
+                      for i in built if i.get("cutout"))
     target = cfg.org.get("velocity", {}).get("campaigns_per_month", {}).get("target")
-    return {
+    report = {
         "engine": engine,
         "campaign": campaign["id"],
         "provider": provider_name,
@@ -66,6 +68,9 @@ def build_report(engine: str, cfg, campaign: dict, plans, sources: dict, items: 
         },
         "markets": by_market,
     }
+    if cutouts:                                 # only when a creative type asked for a cutout
+        report["cutouts"] = dict(cutouts)       # e.g. {"rembg": 10, "fallback": 2}: fallback = card treatment used
+    return report
 
 
 def print_report(r: dict) -> None:
@@ -89,6 +94,9 @@ def print_report(r: dict) -> None:
           f"brand checks {t['brand_checks_passed']}/{t['built']}")
     print(f" run {e['run_seconds']}s  ·  manual ≈ {e['manual_estimate_hours']}h  ·  "
           f"saved ≈ {e['time_saved_hours']}h  ·  GenAI cost ${e['genai_cost_usd']}")
+    if r.get("cutouts"):
+        print(" cutouts  " + "  ·  ".join(f"{k} {v}" for k, v in r["cutouts"].items())
+              + ("   (fallback = mask was poor, photo kept as a card)" if r["cutouts"].get("fallback") else ""))
     print(f"{line}\n")
 
 

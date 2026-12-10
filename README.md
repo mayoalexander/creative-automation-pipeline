@@ -426,6 +426,24 @@ carry) and optionally preferred **models**.
 | `ugc` | candid phone photo at home | native caption, no brand panel, no logo | "#ad" + "AI-generated", ≤ 40 characters |
 | `poster` | reuses the product image (no extra generation) | the message is the hero | ≤ 32 characters |
 
+**Sample on this branch: `editorial` + the cutout tool.** A fifth type, `editorial` (serif headline, mono labels,
+line-grid floor), reuses the product image like `poster` and opts in to `treatment: {cutout: true}`: the product is
+lifted off its studio background (`engines/vanilla/cutout.py`) and stands on the floor with a contact shadow and a
+faint reflection, instead of the photo being pasted as a rectangular card. Samples and a three-way comparison
+(product | editorial card | editorial cutout) are in `docs/editorial-samples/`.
+
+- **Backends**, pluggable like the image providers: `rembg` (u2net, local; optional `pip install rembg onnxruntime`,
+  used when importable), `border` (Pillow only: models the background from the photo's border colours, keeps the
+  largest piece that differs, feathers the edge) and `api` (a documented stub for Photoshop/Firefly "remove
+  background" or remove.bg; not wired, never called in tests). `CUTOUT_BACKEND=rembg|border` forces one.
+- **Cache**: cutouts are saved to `assets/generated/_cutouts/<hash of pixels>-<backend>.png`, so re-runs are free.
+- **Fallback rule**: a mask that covers under 8% or over 85% of the frame, or touches more than half of the border,
+  is not used. The type renders with the card treatment and the deliverable records `cutout: fallback (...)` in
+  `plan.json`; the report counts cutouts by backend and fallbacks. Other types never call it and render unchanged.
+- **Limitation**: `border` is for an opaque product on a plain studio ground. It keeps props that touch the product
+  and can lose parts close to the background colour (a white cap on a pale wall). Hair, glass and translucent
+  products need the model backend or an API, and even u2net gives a hard matte, not true transparency.
+
 Disclosure, the AI-person label and headline length are **brand checks**, so a missing "#ad" fails the build.
 Models are a chain per type (preferred → org default → fallbacks): Gemini's safety filter refused a photo of a
 person in testing, so people shots go to FLUX first and a refusal falls through with the reason kept. The cache key

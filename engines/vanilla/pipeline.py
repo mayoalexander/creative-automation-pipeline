@@ -249,7 +249,8 @@ def produce(d: Deliverable, plan: MarketPlan, source: dict, root: Path, out: Pat
     checks = brand_check(creative, layout, logo, d.standard.get("rules", {}), plan.message)
     if not checks["pass"]:
         log.warning("[%s] brand check failed: %s", d.path, checks)
-    return d.record(status="built", source=source["kind"], brand_checks=checks)
+    extra = {"cutout": layout["cutout"]} if layout.get("cutout") else {}     # only types that opt in
+    return d.record(status="built", source=source["kind"], brand_checks=checks, **extra)
 
 
 def render_phase(cfg: Config, campaign: dict, plans: list[MarketPlan], sources: dict, out: Path) -> list[dict]:

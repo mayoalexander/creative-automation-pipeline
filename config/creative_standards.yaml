@@ -60,7 +60,9 @@ types:
 
   editorial:
     name: Editorial · grid
-    purpose: Premium, quiet. The product photo stands as a print on a line-grid floor; serif headline, mono labels.
+    purpose: Premium, quiet. The product itself, cut out of its photo, stands on a line-grid floor; serif headline, mono labels.
     source: product                         # reuses the product shot's image: no extra generation
-    treatment: {layout: editorial, headline: serif, cta: true}
+    # cutout: lift the product off its background (engines/vanilla/cutout.py). A poor mask falls
+    # back to the photo as a card and the deliverable records `cutout: fallback (...)`.
+    treatment: {layout: editorial, headline: serif, cta: true, cutout: true}
     rules: {}
