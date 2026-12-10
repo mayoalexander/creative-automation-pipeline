@@ -225,3 +225,46 @@ html.dark .cs,:root[data-theme="dark"] .cs{--bg:#0b0b0c;--panel:#141416;--soft:#
 .cs .mleg span:last-child{margin-left:auto}
 .cs .costs .ch .tag,.cs .costs .kv .tag{white-space:normal;word-break:break-word;line-height:1.3}
 .cs .costs .kv dd{min-width:0;word-break:break-word}
+
+/* ── Flat theme: no outlines. Surfaces separate by tone, not by borders; tinted fills replace
+   outlined chips and buttons. Kept last so it overrides the rules above in one reviewable block. */
+.cs{--bg:#f3f2ef;--soft:#eceae6;--line:transparent;--hair:rgba(20,20,20,.06);--r:16px}
+html.dark .cs,:root[data-theme="dark"] .cs{--bg:#0b0b0c;--panel:#151517;--soft:#1e1e21;--line:transparent;--hair:rgba(255,255,255,.06)}
+@media (prefers-color-scheme:dark){html:not(.light):not([data-theme="light"]) .cs{--bg:#0b0b0c;--panel:#151517;--soft:#1e1e21;--line:transparent;--hair:rgba(255,255,255,.06)}}
+.cs .hd{border-bottom:0;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px)}
+.cs .sb{border-right:0;background:transparent;padding:18px 12px}
+.cs .sbar{border-top:0;background:transparent}
+.cs .card,.cs .ctype,.cs .gal figure{border:0;box-shadow:none}
+.cs .card>.ch{border-bottom:0;padding:18px 20px 6px}
+.cs .card>.cb{padding:14px 20px 20px}
+.cs .kpi{padding:18px 20px}
+.cs .ctype{padding:12px;background:var(--soft);transition:transform .18s,background .18s}
+.cs .ctype:hover{border-color:transparent;transform:translateY(-2px);background:color-mix(in srgb,var(--acc) 8%,var(--soft))}
+.cs .ctype img,.cs .gal img{border-radius:10px}
+.cs .gal figure{background:var(--soft)}
+.cs .btn,.cs .ib{border:0;background:var(--soft)}
+.cs .btn:hover,.cs .ib:hover{background:color-mix(in srgb,var(--ink) 9%,var(--soft))}
+.cs .btn.pri{border:0;background:var(--acc);color:#fff}
+html.dark .cs .btn.pri,:root[data-theme="dark"] .cs .btn.pri{color:#0b0b0c}
+.cs .chip{border:0;background:color-mix(in srgb,var(--c,var(--mute)) 13%,transparent);color:var(--c,var(--sub))}
+.cs .chip.off{border:0;background:var(--soft)}
+.cs .mcode{border:0;background:color-mix(in srgb,var(--reg) 14%,transparent)}
+.cs .tabs a,.cs .tabs button,.cs .tabs span,.cs .fchips button{border:0;background:var(--soft)}
+.cs .tabs .na{border:0;opacity:.55}
+.cs .tabs [aria-current="page"],.cs .tabs [aria-pressed="true"],.cs .fchips button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.cs .tb{border-bottom:0;padding:14px 20px 6px}
+.cs .tb input,.cs .tb select,.cs .as select,.cs .ed input,.cs .ed textarea{border:0;background:var(--soft);outline:none}
+.cs .tb input:focus,.cs .tb select:focus,.cs .ed input:focus,.cs .ed textarea:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 45%,transparent)}
+.cs th{border-bottom:0;color:var(--mute)}
+.cs td{border-bottom:0}
+.cs tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--soft) 55%,transparent)}
+.cs tr.click:hover td{background:var(--soft)}
+.cs td:first-child,.cs th:first-child{border-radius:10px 0 0 10px}.cs td:last-child,.cs th:last-child{border-radius:0 10px 10px 0}
+.cs .mrow{border-bottom:0;border-radius:12px;margin:0 8px}
+.cs .th.ph,.cs .empty{border:0;background:var(--soft)}
+.cs .eb:hover{border-color:transparent}
+.cs .dw{border-left:0}.cs .dw .ch{border-bottom:0}
+.cs .flow .box{stroke:none;fill:var(--soft)}
+@media (max-width:860px){.cs .sb{border-bottom:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px)}}
+.cs .ctype .tag,.cs .ctype .chip{background:var(--panel)}
+.cs .card table{width:calc(100% - 24px);margin:0 12px 12px}
