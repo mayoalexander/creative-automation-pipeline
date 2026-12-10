@@ -39,6 +39,11 @@ def build_report(engine: str, cfg, campaign: dict, plans, sources: dict, items: 
         if i["status"] == "planned":
             planned_by_type[i["asset_type"]] += 1
 
+    videos = [i for i in items if i["asset_type"] == "video" and i["status"] in ("built", "failed", "error")]
+    video = {"built": sum(i["status"] == "built" for i in videos), "failed": sum(i["status"] == "failed" for i in videos),
+             "errors": sum(i["status"] == "error" for i in videos), "seconds": round(sum(i.get("seconds") or 0 for i in videos), 1),
+             "cost_usd": round(sum(i.get("cost_usd") or 0 for i in videos), 2)} if videos else None
+
     target = cfg.org.get("velocity", {}).get("campaigns_per_month", {}).get("target")
     return {
         "engine": engine,
@@ -54,6 +59,7 @@ def build_report(engine: str, cfg, campaign: dict, plans, sources: dict, items: 
             "images_generated": generated,
             "images_reused": sum(1 for s in sources.values() if str(s.get("kind", "")).startswith("reused")),
             "brand_checks_passed": sum(1 for i in built if i["brand_checks"]["pass"]),
+            **({"video": video} if video else {}),          # only when video ran (opt-in)
         },
         "efficiency": {
             "run_seconds": round(seconds, 1),
@@ -89,6 +95,10 @@ def print_report(r: dict) -> None:
           f"brand checks {t['brand_checks_passed']}/{t['built']}")
     print(f" run {e['run_seconds']}s  ·  manual ≈ {e['manual_estimate_hours']}h  ·  "
           f"saved ≈ {e['time_saved_hours']}h  ·  GenAI cost ${e['genai_cost_usd']}")
+    if t.get("video"):
+        v = t["video"]
+        print(f" video built {v['built']}  ·  failed checks {v['failed']}  ·  errors {v['errors']}  ·  "
+              f"{v['seconds']}s of footage  ·  video cost ${v['cost_usd']}")
     print(f"{line}\n")
 
 

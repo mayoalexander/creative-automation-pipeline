@@ -220,7 +220,7 @@ def snapshot(ctx: Context) -> dict:
 
 
 @op(examples=[{"campaign": "spring-launch"}, {"campaign": "summer-promo", "markets": "us", "provider": "openrouter"}])
-def estimate(ctx: Context, campaign: str, markets: str = "", provider: str = "") -> dict:
+def estimate(ctx: Context, campaign: str, markets: str = "", provider: str = "", video: bool = False) -> dict:
     """What a run would cost before it runs: images newly generated vs reused from the cache, x the image price,
     against this month's spend and every budget cap. Generates nothing; provider=mock is always $0."""
     from .costs import BUDGET, estimate as est, read_ledger
@@ -233,7 +233,8 @@ def estimate(ctx: Context, campaign: str, markets: str = "", provider: str = "")
     image, _ = build_providers(provider or genai.get("image_provider", "mock"), genai, api_key="estimate-only")
     c = cfg.campaigns[campaign]
     plans = resolve_phase(cfg, c, markets.split(",") if markets else c["markets"], MockTranslator())   # no paid translation
-    r = est(cfg, c, plans, image, read_ledger(ctx.config_dir))
+    from .video import settings as video_settings
+    r = est(cfg, c, plans, image, read_ledger(ctx.config_dir), video=video_settings(cfg, video))
     return {**r, **({"ask": list(Access.load(ctx.config_dir).who("update", *BUDGET))} if not r["fits"] else {})}
 
 
@@ -277,14 +278,15 @@ def config_set(ctx: Context, path: str, section: str, value: Any) -> dict:
 
 @op(write=True, examples=[{"campaign": "spring-launch", "provider": "mock", "markets": "jp"}])
 def run(ctx: Context, campaign: str, provider: str = "", markets: str = "", plan_only: bool = False,
-        allow_over_budget: bool = False) -> dict:
+        allow_over_budget: bool = False, video: bool = False) -> dict:
     """Run a campaign: resolve, legal check, source images, render, brand-check, report.
     provider=mock costs nothing; cached images are reused at $0. markets is a comma list, e.g. jp,mx.
     A run that would go over a budget cap (org.yaml#budget) is refused unless allow_over_budget is set
-    by someone who may change the budget (Ops, Finance). Every image sourced is recorded in spend.jsonl."""
+    by someone who may change the budget (Ops, Finance). Every image sourced is recorded in spend.jsonl.
+    video=true also makes the video clips channels ask for (or set org.yaml#generators.video.enabled); priced and capped too."""
     from .cli import run as engine_run
     r = engine_run(str(ctx.config_dir), campaign, str(ctx.out_root), provider or None,
-                   markets.split(",") if markets else None, plan_only, user=ctx.user, allow_over_budget=allow_over_budget)
+                   markets.split(",") if markets else None, plan_only, user=ctx.user, allow_over_budget=allow_over_budget, video=video)
     return {"campaign": campaign, "provider": r["provider"], "totals": r["totals"], "efficiency": r["efficiency"],
             "markets": {m: {k: v for k, v in x.items() if k in ("built", "blocked", "legal_findings", "message")}
                         for m, x in r["markets"].items()},

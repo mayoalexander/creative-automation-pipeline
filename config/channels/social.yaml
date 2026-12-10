@@ -6,3 +6,4 @@ formats:
   - {id: 16x9, width: 1920, height: 1080, label: Facebook / YouTube}
 asset_types: [static, video, gif]
 text: {max_chars: 60, safe_zone: 0.06}
+video: {min_seconds: 3, max_seconds: 60}   # clip length the platforms accept (Reels/Stories/feed)

@@ -24,6 +24,7 @@ import yaml
 
 from .config import load_config, load_env
 from . import costs
+from . import video as video_mod
 from .access import Access, Forbidden
 from .explain import pad, print_explain, width
 from .pipeline import render_phase, resolve_phase, source_phase, write_market_files
@@ -35,7 +36,7 @@ ENGINE = "vanilla"
 
 def run(config_dir: str, campaign_id: str, out_root: str, provider: str | None,
         markets: list[str] | None = None, plan_only: bool = False, engine: str = ENGINE,
-        user: str | None = None, allow_over_budget: bool = False) -> dict:
+        user: str | None = None, allow_over_budget: bool = False, video: bool = False) -> dict:
     t0 = time.time()
     cfg = load_config(config_dir)
     if campaign_id not in cfg.campaigns:
@@ -51,11 +52,12 @@ def run(config_dir: str, campaign_id: str, out_root: str, provider: str | None,
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     logging.getLogger().addHandler(fh)
 
+    vopts = video_mod.options(cfg, campaign, video)     # off unless org.yaml#generators.video.enabled or --video
     selected = markets or campaign["markets"]
     plans = resolve_phase(cfg, campaign, selected, translator)
     sources = {}
     if not plan_only:                    # check the budget before anything is paid for, record what was
-        est = costs.estimate(cfg, campaign, plans, image_provider, costs.read_ledger(config_dir))
+        est = costs.estimate(cfg, campaign, plans, image_provider, costs.read_ledger(config_dir), video=vopts)
         try:
             costs.check(est, Access.load(config_dir), user, allow_over_budget)
         except Forbidden:
@@ -64,7 +66,9 @@ def run(config_dir: str, campaign_id: str, out_root: str, provider: str | None,
         sources = source_phase(cfg, campaign, plans, image_provider)
         costs.record(config_dir, cfg, campaign_id, user or os.environ.get("PIPELINE_USER"), image_provider.name, sources,
                      override=allow_over_budget and not est["fits"])
-    items = render_phase(cfg, campaign, plans, sources, out) if not plan_only else []
+    items = render_phase(cfg, campaign, plans, sources, out, {"video": vopts}) if not plan_only else []
+    if vopts["enabled"]:
+        costs.record_video(config_dir, campaign_id, user or os.environ.get("PIPELINE_USER"), items)
     write_market_files(plans, out)
     report = build_report(engine, cfg, campaign, plans, sources, items, time.time() - t0, image_provider.name)
     write_outputs(out, report, items)
@@ -124,7 +128,12 @@ def show(name: str, result, args) -> int:
         r, i = result, result["images"]
         print(f"{r['campaign']} with {r['provider']}  ·  {i['new']} new, {i['cached']} from the cache, {i['supplied']} supplied"
               f"  ·  ${r['cost_usd']:.2f} at ${r['image_cost_usd']:.2f}/image"
-              + (f"  ·  legally blocked (no images): {', '.join(r['blocked_markets'])}" if r["blocked_markets"] else "") + "\n")
+              + (f"  ·  legally blocked (no images): {', '.join(r['blocked_markets'])}" if r["blocked_markets"] else ""))
+        if r.get("video"):
+            v = r["video"]
+            print(f"video with {v['provider']}  ·  {v['clips']} clips x {v['seconds_each']}s = {v['seconds']}s"
+                  f"  ·  ${v['cost_usd']:.2f} at ${v['usd_per_second']:.2f}/second  (included in the total)")
+        print()
         table([{"market": m, **v, "cost_usd": f"${v['cost_usd']:.2f}"} for m, v in r["by_market"].items()],
               ["market", "new", "cached", "supplied", "cost_usd"])
         print()

@@ -220,7 +220,8 @@ output/vanilla/spring-launch/
                                  │
    3. RENDER   (per market × product × channel × format × asset type)
       static ──► compose + brand check on the pixels
-      video / gif / sound / vector ──► written to the plan as "planned"
+      video (opt-in) ──► clean plate ► VideoProvider ► brand lock ► frame checks
+      gif / sound / vector ──► written to the plan as "planned"
                                  │
    4. REPORT   report.json · plan.json · approvals.json · influencers.json
 ```
@@ -492,6 +493,65 @@ when a run would not fit, so a script can stop on it. API and MCP callers go thr
 Studio's *Costs & budget* page shows the same numbers. `python -m engines.vanilla.costs backfill` seeds the
 ledger once from the image cache (`assets/generated`); those lines are marked `"source": "backfill"`.
 
+## Video generation
+
+Off by default. With it off, every output, total and test is the same as before (spring-launch: built 96,
+planned 192). Turn it on for one run with `--video`, or for the org in `org.yaml#generators.video`:
+
+```yaml
+generators:
+  video:
+    enabled: false
+    provider: mock                  # mock (offline, free) | fal (fal.ai image-to-video, key FAL_KEY)
+    seconds: 6
+    cost_usd_per_second: 0.10
+    models: [fal-ai/kling-video/v2.1/standard/image-to-video, fal-ai/veo3/fast/image-to-video]
+    models_by_creative: {}          # e.g. {influencer: [...]}, tried first for that type
+```
+
+```bash
+creative-kit estimate spring-launch --video              # clips x seconds x price, against the same caps
+creative-kit run spring-launch --provider mock --video   # writes <market>/<product>/social/<type>/video/<ratio>.mp4
+```
+
+Each video is made from the static creative that already passed its brand check:
+
+```
+   static creative ──► split in two
+                         clean plate   picture + brand panels, no type, no logo
+                         brand layer   logo, partner logo, labels, headline, button, disclaimers
+   clean plate ──► VideoProvider.generate(image_path, prompt, seconds, ratio) ──► raw.mp4
+   raw.mp4 + brand layer ──► brand lock (ffmpeg overlay, pixel-exact) ──► <ratio>.mp4
+   <ratio>.mp4 ──► checks on the video itself
+                     pass ──► built        fail ──► failed (file deleted, never shipped)
+```
+
+The model never sees the type or the logo, so it cannot redraw them wrong; they are composited back on top of
+whatever it returns. This matters: in the image run the model printed "ACME FRESH" on a bottle despite the prompt.
+
+- **Registry.** `video` is one entry in `pipeline.GENERATORS` and is listed in `OPT_IN`: it runs only when its
+  options say enabled. The code is `engines/vanilla/video.py`. Clips render four at a time (ffmpeg is the slow part).
+- **Providers** mirror the image ones. `mock` is a slow push-in on the clean plate with ffmpeg: offline,
+  free, same inputs give the same clip. `fal` calls any fal.ai image-to-video model through its queue API, with a
+  model chain per creative type like images. It is written but not exercised: no test calls it.
+- **Prompt** is built like the image prompt: product, the market's audience, the brand's tone, plus a camera move
+  per creative type and the same "no text, no logos" rule.
+- **Cost.** `estimate` adds every clip (seconds x `cost_usd_per_second`) to the run's total and to each market,
+  and the same caps apply, so a run whose video would go over is refused before any clip is made. Every clip
+  made is a line in `spend.jsonl` with `"asset_type": "video"`. Mock clips cost $0.
+- **Checks** on the output, not on intentions: the pixel logo check (the one statics use) on the first and last
+  frame; every brand-layer pixel still in place on both frames; duration within the channel's limits
+  (`channels/social.yaml#video`, 3-60 s); for influencer and UGC, the disclosure label drawn and kept.
+
+Limitations:
+
+- **No clip cache.** Images are cached by prompt; clips are not, so a re-run pays again. The cache key would be
+  the provider, prompt, source image and format.
+- Only the **vanilla** engine passes video options; LangGraph and IRIS still write video as `planned`.
+- The mock zooms the whole plate, so the edge of a brand panel moves with the picture; the type and logo do not.
+- Needs `ffmpeg` on the machine. Without it, video deliverables stay `planned` with the reason in `plan.json`.
+- No audio, no captions file, no check that the model kept the product's shape and label (that needs a vision check).
+
 ## Stress test
 
 `python scripts/stress.py --scales 4x2,10x4,25x6 --engine vanilla|langgraph` builds a synthetic enterprise from
@@ -519,7 +579,7 @@ the same audience, stream items out of graph state, and translate in parallel.
 - **Brand checks** confirm logo, colour, contrast and size on our overlay; they don't judge the generated image itself. In the real run the model printed "ACME FRESH" on the bottle despite "no text, no logos" in the prompt. A production version would add a vision check (OCR or a VLM) on the source image before composing.
 - **Influencers** come from config and are marked `verified: false`; discovery against social APIs is out of scope.
 - **Fonts** default to Arial Unicode (macOS) with Linux fallbacks; set `brand.assets.font` for production.
-- Only **static** is rendered; video/gif/sound/vector are planned, not produced.
+- Only **static** is rendered by default. **Video** is opt-in (see *Video generation*); gif/sound/vector are planned, not produced.
 - No performance-data loop yet (CTR/conversions back into the dataset), which is the next step for goal 4.
 
 ---

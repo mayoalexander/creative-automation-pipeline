@@ -28,6 +28,17 @@ creative_resources:
     image_cost_usd: 0.04            # per generated image, for the cost estimate
     text_model: gpt-4o-mini         # translation, openai provider
 
+# Generators that are off unless turned on: they cost more and need review. `run --video` turns video on
+# for one run without editing this file. See README "Video generation".
+generators:
+  video:
+    enabled: false
+    provider: mock                  # mock (offline, ffmpeg push-in, free) | fal (fal.ai image-to-video, FAL_KEY)
+    seconds: 6                      # per clip
+    cost_usd_per_second: 0.10       # for the estimate, the ledger and the budget caps (mock is always $0)
+    models: [fal-ai/kling-video/v2.1/standard/image-to-video, fal-ai/veo3/fast/image-to-video]   # tried in order
+    models_by_creative: {}          # e.g. {influencer: [fal-ai/veo3/image-to-video]}, tried first for that type
+
 # What generated images may cost, per calendar month (USD). A locked section: only Ops and Finance
 # change it (teams.yaml). `creative-kit estimate` shows what a run would add; `run` checks it first.
 budget:

@@ -66,6 +66,19 @@ def record(config_dir, cfg, campaign_id: str, user: str | None, provider: str, s
     return lines
 
 
+def record_video(config_dir, campaign_id: str, user: str | None, items: list[dict]) -> list[dict]:
+    """One ledger line per video clip a run made (built or failed: a failed clip was still paid for)."""
+    at = time.strftime("%Y-%m-%dT%H:%M:%S")
+    lines = [{"at": at, "run": f"{at} {campaign_id}", "user": user or "unknown", "campaign": campaign_id,
+              "market": i["market"], "product": i["product"], "creative": i["creative"], "asset_type": "video",
+              "provider": (i.get("model") or "mock").split(":")[0], "model": i.get("model"), "kind": "generated",
+              "cached": False, "seconds": i.get("seconds"), "cost_usd": i.get("cost_usd", 0.0)}
+             for i in items if i["asset_type"] == "video" and i["status"] in ("built", "failed")]
+    if lines:
+        _append(config_dir, lines)
+    return lines
+
+
 # ───────────────────────────────────────────────────────────── budget, estimate, check
 def budget(cfg) -> dict:
     """org.yaml#budget, checked: caps are numbers (or absent), the per-* caps are maps of id -> number."""
@@ -92,9 +105,11 @@ def _usd(x: float) -> float:
     return round(x + 1e-9, 2)
 
 
-def estimate(cfg, campaign: dict, plans, provider, lines: list[dict], month: str | None = None) -> dict:
+def estimate(cfg, campaign: dict, plans, provider, lines: list[dict], month: str | None = None,
+             video: dict | None = None) -> dict:
     """What a run would source (new vs reused, by the same cache key the run uses), what that costs,
-    and whether it fits every cap this month. Generates nothing."""
+    and whether it fits every cap this month. Generates nothing. With video (video.settings, enabled), every
+    clip the run would make is priced too (seconds x per-second price) and counted against the same caps."""
     month = month or time.strftime("%Y-%m")
     price = image_cost(cfg, provider.name)
     by_market = defaultdict(lambda: {"new": 0, "cached": 0, "supplied": 0})
@@ -103,6 +118,17 @@ def estimate(cfg, campaign: dict, plans, provider, lines: list[dict], month: str
         by_market[m][{"generate": "new", "reused_generated": "cached"}.get(kind, "supplied")] += 1
     for v in by_market.values():
         v["cost_usd"] = _usd(v["new"] * price)
+    vid = None
+    if video and video.get("enabled"):
+        from .video import clip_cost, video_deliverables
+        clips, per_clip = video_deliverables(cfg, campaign, plans), clip_cost(video)
+        for d in clips:
+            m = by_market[d.market]
+            m["video_clips"] = m.get("video_clips", 0) + 1
+            m["cost_usd"] = _usd(m["cost_usd"] + per_clip)
+        vid = {"provider": video["provider"], "clips": len(clips), "seconds_each": video["seconds"],
+               "seconds": len(clips) * video["seconds"], "usd_per_second": 0.0 if video["provider"] == "mock"
+               else float(video.get("cost_usd_per_second") or 0), "cost_usd": _usd(len(clips) * per_clip)}
     cost = _usd(sum(v["cost_usd"] for v in by_market.values()))
     spent = _month(lines, month)
     b, caps = budget(cfg), []
@@ -127,7 +153,8 @@ def estimate(cfg, campaign: dict, plans, provider, lines: list[dict], month: str
             "cost_usd": cost, "by_market": dict(by_market),
             "blocked_markets": [p.ctx.id for p in plans if p.blocked],
             "month_to_date_usd": _usd(sum(l["cost_usd"] for l in spent)), "budget_usd": b["monthly_usd"],
-            "caps": caps, "fits": not over, "when_over": b["when_over"], **({"over": over} if over else {})}
+            "caps": caps, "fits": not over, "when_over": b["when_over"], **({"over": over} if over else {}),
+            **({"video": vid} if vid else {})}
 
 
 def check(est: dict, access: Access, user: str | None, allow_over_budget: bool = False) -> None:

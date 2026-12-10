@@ -23,13 +23,14 @@ class ProviderError(RuntimeError):
     pass
 
 
-def _post_json(url: str, payload: dict, api_key: str, timeout: int = 180, retries: int = 2) -> dict:
+def _post_json(url: str, payload: dict, api_key: str, timeout: int = 180, retries: int = 2,
+               auth_scheme: str = "Bearer") -> dict:
     """POST with a small retry on rate limits / server errors."""
     body = json.dumps(payload).encode()
     for attempt in range(retries + 1):
         req = urllib.request.Request(
             url, data=body, method="POST",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            headers={"Authorization": f"{auth_scheme} {api_key}", "Content-Type": "application/json"},
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:

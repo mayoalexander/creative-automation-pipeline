@@ -274,6 +274,7 @@ def render_static(source: Image.Image, fmt: dict, brand: dict, partner: dict | N
         align = "left"
         brand_sample = (3, H - 3)
 
+    base = canvas.convert("RGB")                 # the clean plate: picture + panels, before any type or logo (video uses it)
     canvas = canvas.convert("RGBA")
     draw = ImageDraw.Draw(canvas)
     top_y = round(H * 0.13) - round(unit * 0.06) - round(H * 0.015) if kind == "story" else m
@@ -344,6 +345,6 @@ def render_static(source: Image.Image, fmt: dict, brand: dict, partner: dict | N
         "kind": kind, "family": family, "size": (W, H), "logo_box": logo_box, "partner_box": partner_box,
         "band_color": primary, "brand_sample": brand_sample, "text_color": colour, "text_bg": text_bg,
         "headline_font_size": size, "headline_lines": len(lines), "min_headline": minimum,
-        "label": label, "synthetic_label": synthetic,
+        "label": label, "synthetic_label": synthetic, "base": base,
     }
     return canvas.convert("RGB"), layout, logo_img

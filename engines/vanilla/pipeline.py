@@ -5,9 +5,10 @@
   3. RENDER   per (market, product, channel, format, asset type): build or plan
   4. REPORT   plan.json, report.json, approvals, influencers
 
-Asset types are a registry (GENERATORS). Only `static` has a generator today;
-every other type a channel declares is written to the plan as `planned`, so the
-client sees the full scope. Adding video = one function + one registry entry.
+Asset types are a registry (GENERATORS). `static` always runs; `video` (video.py) is
+registered but opt-in (OPT_IN): it runs only when org.yaml#generators.video.enabled or
+`run --video` turns it on. Every other type a channel declares is written to the plan as
+`planned`, so the client sees the full scope.
 """
 from __future__ import annotations
 
@@ -186,7 +187,8 @@ class Deliverable:
 
     @property
     def path(self) -> Path:
-        return Path(self.market) / self.product / self.channel / self.creative / self.asset_type / f"{self.format['id']}.png"
+        ext = {"video": "mp4"}.get(self.asset_type, "png")
+        return Path(self.market) / self.product / self.channel / self.creative / self.asset_type / f"{self.format['id']}.{ext}"
 
     def record(self, **extra) -> dict:
         return {"market": self.market, "product": self.product, "creative": self.creative, "channel": self.channel,
@@ -216,34 +218,49 @@ def generate_static(d: Deliverable, image: Image.Image, plan: MarketPlan, root: 
                          plan.ctx.disclaimers(), root, d.safe_zone, d.standard)
 
 
-# asset type -> generator. Anything a channel asks for that isn't here is "planned".
-GENERATORS: dict[str, Callable] = {"static": generate_static}
-
-
-def produce(d: Deliverable, plan: MarketPlan, source: dict, root: Path, out: Path) -> dict:
-    """Build one deliverable, or say why not. Used by every engine."""
-    if plan.blocked:
-        return d.record(status="blocked_legal")
-    if d.asset_type not in GENERATORS:
-        return d.record(status="planned")
-    if not source.get("path"):
-        return d.record(status="error", error=source.get("error", "no source image"))
-
-    image = _open(str(source["path"]))
-    creative, layout, logo = GENERATORS[d.asset_type](d, image, plan, root)
+def build_static(d: Deliverable, image: Image.Image, plan: MarketPlan, root: Path, out: Path, opts: dict) -> dict:
+    creative, layout, logo = generate_static(d, image, plan, root)
     (out / d.path).parent.mkdir(parents=True, exist_ok=True)
     creative.save(out / d.path)
     checks = brand_check(creative, layout, logo, d.standard.get("rules", {}), plan.message)
     if not checks["pass"]:
         log.warning("[%s] brand check failed: %s", d.path, checks)
-    return d.record(status="built", source=source["kind"], brand_checks=checks)
+    return {"status": "built", "brand_checks": checks}
 
 
-def render_phase(cfg: Config, campaign: dict, plans: list[MarketPlan], sources: dict, out: Path) -> list[dict]:
-    return [produce(d, plan, sources.get((plan.ctx.id, prod["id"], d.source), {}), cfg.root, out)
-            for plan in plans
-            for prod in campaign["products"]
-            for d in deliverables(cfg, campaign, plan.ctx.id, prod)]
+def _video(*args):                       # imported late: video.py imports generate_static from here
+    from .video import generate_video
+    return generate_video(*args)
+
+
+# asset type -> generator(d, image, plan, root, out, opts) -> record fields. Anything a channel asks for
+# that isn't here is "planned". OPT_IN types run only when their options say enabled (they cost money).
+GENERATORS: dict[str, Callable] = {"static": build_static, "video": _video}
+OPT_IN = {"video"}
+
+
+def produce(d: Deliverable, plan: MarketPlan, source: dict, root: Path, out: Path, options: dict | None = None) -> dict:
+    """Build one deliverable, or say why not. Used by every engine. options: per asset type, e.g. {"video": {...}}."""
+    opts = (options or {}).get(d.asset_type) or {}
+    if plan.blocked:
+        return d.record(status="blocked_legal")
+    if d.asset_type not in GENERATORS or (d.asset_type in OPT_IN and not opts.get("enabled")):
+        return d.record(status="planned")
+    if not source.get("path"):
+        return d.record(status="error", error=source.get("error", "no source image"))
+
+    image = _open(str(source["path"]))
+    return d.record(source=source["kind"], **GENERATORS[d.asset_type](d, image, plan, root, out, opts))
+
+
+def render_phase(cfg: Config, campaign: dict, plans: list[MarketPlan], sources: dict, out: Path,
+                 options: dict | None = None, workers: int = 4) -> list[dict]:
+    jobs = [(d, plan, sources.get((plan.ctx.id, prod["id"], d.source), {}))
+            for plan in plans for prod in campaign["products"] for d in deliverables(cfg, campaign, plan.ctx.id, prod)]
+    slow = lambda d: d.asset_type in OPT_IN and ((options or {}).get(d.asset_type) or {}).get("enabled")
+    with ThreadPoolExecutor(max_workers=workers) as pool:   # opt-in types (video) shell out to ffmpeg/APIs: run them side by side
+        futures = [pool.submit(produce, d, plan, src, cfg.root, out, options) if slow(d) else None for d, plan, src in jobs]
+        return [f.result() if f else produce(d, plan, src, cfg.root, out, options) for f, (d, plan, src) in zip(futures, jobs)]
 
 
 # ---------------------------------------------------------------- phase 4
