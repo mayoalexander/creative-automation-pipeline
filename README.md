@@ -106,7 +106,7 @@ claude mcp add creative-kit -e PIPELINE_USER=yuki@example.com -- \
 Then ask in plain words: *"Which Spring Launch markets are blocked, and why?"* or *"Change Japan's call to
 action to 今すぐチェック and re-run Japan with the mock provider."*
 
-**Tests:** `uv pip install -r requirements-dev.txt && python -m pytest -q` (44 tests, all three engines, offline).
+**Tests:** `uv pip install -r requirements-dev.txt && python -m pytest -q` (50 tests, all three engines, offline).
 
 <details><summary>More commands: subsets, plan-only, the LangGraph and IRIS engines</summary>
 
@@ -590,4 +590,4 @@ AI was a tool here and I'm accountable for every line.
 
 - **Mine:** the architecture and the decisions above. Starting from discovery (regions, locales, velocity, resources), separating markets from the brief, turning discovery questions into input parameters, the global/sub-brand/partner hierarchy overridable by market, the channel and asset-type registry, influencers/affiliates per market, and building the same workflow three ways against one contract.
 - **AI-assisted (Claude Code):** scaffolding, boilerplate (HTTP wrappers, CLI parsing, report formatting), sample config and assets, first drafts of tests and this README.
-- **How it was checked:** every engine runs offline against the mock provider; 44 tests cover merge precedence, add-only legal rules, word-boundary matching, approvals, validation, access control, creative-standard rules, model fallback, budget enforcement, the four interfaces and the cross-engine contract; rendered output was reviewed visually and fixed where it didn't hold up (text-band layout, hard-edged product paste, an over-clever report line, a wrong test expectation); the IRIS engine was verified against a live workspace by reading the records back, not by trusting exit codes.
+- **How it was checked:** every engine runs offline against the mock provider; 50 tests cover merge precedence, add-only legal rules, word-boundary matching, approvals, validation, access control, creative-standard rules, model fallback, budget enforcement, the four interfaces and the cross-engine contract; rendered output was reviewed visually and fixed where it didn't hold up (text-band layout, hard-edged product paste, an over-clever report line, a wrong test expectation); the IRIS engine was verified against a live workspace by reading the records back, not by trusting exit codes.
