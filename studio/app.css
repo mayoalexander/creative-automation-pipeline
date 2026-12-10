@@ -268,3 +268,47 @@ html.dark .cs .btn.pri,:root[data-theme="dark"] .cs .btn.pri{color:#0b0b0c}
 @media (max-width:860px){.cs .sb{border-bottom:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px)}}
 .cs .ctype .tag,.cs .ctype .chip{background:var(--panel)}
 .cs .card table{width:calc(100% - 24px);margin:0 12px 12px}
+
+/* ── Sidebar: its own lighter surface; groups collapse; the whole bar folds to an icon rail ── */
+.cs{--side:#f9f8f6}
+html.dark .cs,:root[data-theme="dark"] .cs{--side:#141416}
+@media (prefers-color-scheme:dark){html:not(.light):not([data-theme="light"]) .cs{--side:#141416}}
+.cs .bd{transition:grid-template-columns .22s cubic-bezier(.45,0,.15,1)}
+.cs .sb{background:var(--side);padding:12px 10px 14px;gap:0;position:sticky;top:55px;height:calc(100vh - 55px);overflow-y:auto;overflow-x:hidden}
+.cs .sb .sbt{align-self:flex-end;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--mute);margin-bottom:2px}
+.cs .sb .sbt:hover{background:var(--soft);color:var(--ink)}
+.cs .sb .grp{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+.cs .sb button.lbl{display:flex;align-items:center;gap:6px;width:100%;border:0;background:transparent;text-align:left;cursor:pointer;border-radius:8px;padding:10px 10px 8px}
+.cs .sb button.lbl:hover{color:var(--sub);background:var(--soft)}
+.cs .sb .lbl .chev{width:13px;height:13px;margin-left:auto;transition:transform .18s}
+.cs .sb .grp.shut .chev{transform:rotate(-90deg)}
+.cs .sb .gi{display:flex;flex-direction:column;gap:2px}
+.cs .sb .grp.shut .gi{display:none}
+.cs .sb a .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* rail: icons only, every group open so nothing is hidden behind a label you can't see */
+.cs .bd.rail{grid-template-columns:64px 1fr}
+.cs .bd.rail .sb{padding:12px 8px}
+.cs .bd.rail .sb .sbt{align-self:center}
+.cs .bd.rail .sb button.lbl{height:1px;padding:0;margin:8px 6px;background:var(--soft);pointer-events:none;font-size:0}
+.cs .bd.rail .sb .grp.shut .gi{display:flex}
+.cs .bd.rail .sb a{justify-content:center;padding:10px 0}
+.cs .bd.rail .sb a .tx,.cs .bd.rail .sb a .ct,.cs .bd.rail .sb .foot{display:none}
+@media (max-width:860px){
+  .cs .bd.rail{grid-template-columns:1fr}
+  .cs .sb{height:auto;overflow-x:auto;overflow-y:hidden;background:color-mix(in srgb,var(--side) 92%,transparent)}
+  .cs .sb .sbt,.cs .sb button.lbl{display:none}
+  .cs .sb .grp,.cs .sb .gi,.cs .sb .grp.shut .gi{display:contents}
+  .cs .bd.rail .sb a{padding:8px 10px}.cs .bd.rail .sb a .tx{display:inline}
+}
+.cs .bd.rail .sb .lbl .chev{display:none}
+/* overview: search + filter per card, and a way into the full view */
+.cs .vall{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;color:var(--acc);padding:6px 10px;border-radius:8px}
+.cs .vall:hover{background:var(--accbg)}
+.cs .vall .i{width:14px;height:14px}
+.cs .ofbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:6px 20px 4px}
+.cs .osearch{flex:1 1 240px;display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:0 12px;color:var(--mute)}
+.cs .osearch:focus-within{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 45%,transparent)}
+.cs .osearch input{flex:1;min-width:0;border:0;background:transparent;font:inherit;color:var(--ink);padding:9px 0;outline:none}
+.cs [data-ofl] [hidden]{display:none!important}
+.cs .oempty{color:var(--mute);font-size:13px;padding:12px 0}
+.cs .ofl .mrow:first-of-type{margin-top:8px}

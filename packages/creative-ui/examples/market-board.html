@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market board — a team-built view</title>
+<link rel="stylesheet" href="/ui/tokens.css">
+<style>body{margin:0}.page{max-width:1100px;margin:0 auto;padding:28px 20px;display:grid;gap:14px}
+.page h1{font:800 26px/1.15 var(--sans);letter-spacing:-.02em;margin:0}.page p{margin:0;color:var(--sub)}</style>
+</head>
+<body>
+<!-- A regional team's own screen. The layout is theirs; the parts, the data and the rules are not:
+     components come from @creative-kit/ui, data from the same API as the Studio, CLI and MCP.
+     Open: creative-kit studio, then http://localhost:8765/ui/examples/market-board.html?market=jp&as=yuki@example.com -->
+<div id="app"></div>
+<script type="module">
+import { createClient, Root, Card, Kpi, CreativeCard, EditGate } from '/ui/index.js'
+
+const q = new URLSearchParams(location.search)
+const market = q.get('market') || 'jp', actingAs = q.get('as') || 'yuki@example.com'
+const client = createClient({ actingAs })
+const snap = await client.snapshot()
+const camp = snap.campaigns[0]
+const m = snap.markets.find(x => x.campaign === camp.id && x.market === market)
+const built = snap.deliverables.filter(d => d.campaign === camp.id && d.market === market && d.status === 'built' && d.format === '1x1')
+
+const head = document.createElement('div')
+const h1 = document.createElement('h1'); h1.textContent = `${m.market_name} · ${camp.name}`
+const p = document.createElement('p'); p.textContent = `Acting as ${actingAs}. "${m.message}" · ${m.locale}`
+head.append(h1, p)
+
+const kpis = document.createElement('div'); kpis.className = 'cku-kpis'
+kpis.append(Kpi('Built', m.counts.built), Kpi('Planned', m.counts.planned), Kpi('Blocked by legal', m.counts.blocked),
+  Kpi('Approver teams', m.approvers.length))
+
+const grid = document.createElement('div'); grid.className = 'cku-grid'
+built.forEach(d => grid.append(CreativeCard(d, snap.standards)))
+
+document.getElementById('app').replaceWith(Root(Object.assign(document.createElement('div'), { className: 'page' })))
+document.querySelector('.cku .page').append(head, kpis,
+  Card('Who signs off', ...m.approvers.map(t => Object.assign(document.createElement('span'), { className: 'cku-tag', textContent: (snap.teams[t] || {}).name || t, style: 'margin-right:6px' }))),
+  Card('Change this market', EditGate(client, { path: `markets/${market}.yaml`, section: 'overrides.acme.marketing.cta', label: 'Edit call to action' }),
+                             EditGate(client, { path: `markets/${market}.yaml`, section: 'overrides.acme.legal', label: 'Edit legal rules' })),
+  Card('Creatives (1:1)', grid))
+</script>
+</body>
+</html>

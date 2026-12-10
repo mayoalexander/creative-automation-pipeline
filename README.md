@@ -11,6 +11,7 @@ A proof of concept that turns **one campaign brief** into **localized, on-brand 
 - **[Demo video (3:29)](https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.0/creative-kit-demo.mp4)**: the architecture, the code, the four creative types, the Studio, the four interfaces, setup, and cost controls. Narrated; every screen is real output.
 - **[Creative Studio (live, read-only)](https://heyiris.io/s/5MR8TrPlP9DZNMOlFa1djb5LviSgCBdlsIpwCkNb)**: every campaign, market, creative and approval from the last real run, plus the configuration and who owns each part.
 - **Edit it yourself:** `creative-kit studio` serves the same Studio on localhost with editing, checked by team permissions and audited ([how it works](#editing-in-the-browser-the-studio)).
+- **Build your own screen:** teams compose their UI from the [`@creative-kit/ui`](packages/creative-ui) package and follow the repo's [skills](.claude/skills) ([shared parts, team-owned screens](#frontend-shared-parts-team-owned-screens)).
 - **Use it four ways:** the same operations through the Studio, the `creative-kit` CLI, an HTTP API and MCP for Claude ([one core, four interfaces](#one-core-four-interfaces-ui--cli--api--mcp)).
 
 The same workflow is built **three ways**, against **one shared contract** (same config in, same files out, checked by the same tests):
@@ -364,6 +365,52 @@ What the FDE does per customer: point `assets/` at their DAM, write their brand,
 each team, plug their image model in as a provider (one class in `providers.py`; Firefly would sit next to
 OpenRouter and OpenAI), and connect approvals to where their reviewers already work (the IRIS engine shows
 this with approval cards). The engine, the checks and the four interfaces don't change.
+
+## Frontend: shared parts, team-owned screens
+
+The Studio is one hand-written HTML page (`studio/app.html` + `app.css`), no framework and no build step.
+The same file is served two ways: **hosted** as a read-only snapshot of the last real run (the live link above),
+and **locally** by `creative-kit studio`, editable, as one client of the API. That split is the design decision:
+
+> **The parts are shared and governed. Each team's screen is its own.**
+
+| Layer | Lives in | Owned by | Why it's shared |
+|---|---|---|---|
+| Operations (read + write) | `engines/vanilla/ops.py` → API, CLI, MCP | Engineering | one answer to every question, whichever door it comes through |
+| Who may change what | `config/teams.yaml` + `access.py`, checked on the server | Ops | a team's custom UI can't skip the rules; it can only hide buttons |
+| Brand + compliance rules | `creative_standards.yaml`, brand / market / partner YAML | Brand, Legal, Regional | checked on the rendered pixels and per market, not trusted to the UI |
+| Components + design tokens | [`packages/creative-ui`](packages/creative-ui) (`@creative-kit/ui`) | Engineering | teams compose screens from parts that already carry the rules |
+| How to build with all of it | [`.claude/skills/`](.claude/skills) | Engineering, Brand, Legal | agents and people follow the standards without memorising them |
+| The screen itself | the team's own page | each team | a regional board, a legal queue, an approvals view: their layout, their pace |
+
+### Reusable components as a package
+
+[`@creative-kit/ui`](packages/creative-ui) is a versioned, importable package that Engineering owns. Compliance
+travels with the component instead of being left to whoever builds the page: `CreativeCard` always shows a
+creative type's required disclosure and shows a failed brand check as failed; `EditGate` asks the server
+whether the person may edit (`can`) and the server checks the write again. Design changes ship as a version
+bump: the flat redesign of the Studio was one block of tokens and rules, not an edit to every screen.
+
+[`examples/market-board.html`](packages/creative-ui/examples/market-board.html) is a regional team's board built
+only from the package, served by `creative-kit studio` at `/ui/examples/market-board.html?market=jp&as=yuki@example.com`:
+Japan's regional lead may edit the call to action; the legal section is locked because Legal owns it.
+
+### Skills: standards an agent follows on its own
+
+A skill is a short instruction file an agent (Claude Code) loads when the task matches. These live in the repo,
+so opening it in Claude Code offers them next to the [`.mcp.json`](.mcp.json) tools:
+
+| Skill | For | It makes sure that |
+|---|---|---|
+| [`build-team-dashboard`](.claude/skills/build-team-dashboard/SKILL.md) | any team | new screens use the package, read through the API, never decide permissions, and are checked in a browser |
+| [`onboard-market`](.claude/skills/onboard-market/SKILL.md) | Regional | a market is config, not code; legal stays add-only; every change goes through `set` (audited) |
+| [`compliance-review`](.claude/skills/compliance-review/SKILL.md) | Brand, Legal | a campaign is costed, run, legal- and brand-checked, and every failure is routed to the team that owns the fix |
+| [`ui-package-release`](.claude/skills/ui-package-release/SKILL.md) | Engineering | components keep the compliance behaviour, use tokens only, and ship with semver |
+
+So someone can ask an agent for "a dashboard for Japan's approvers" and get one built from Engineering's
+components, under Legal's rules, in Brand's look, with no reviewer in the loop to catch a drift. Three layers
+enforce it, and none of them depend on someone remembering: the rules are config, the components carry them,
+and the server re-checks every write.
 
 ## Creative standards
 

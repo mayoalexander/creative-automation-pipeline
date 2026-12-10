@@ -1,0 +1,14 @@
+{
+  "name": "@creative-kit/ui",
+  "version": "0.1.0",
+  "description": "Reusable, compliance-aware components for creative-kit team dashboards. Owned by Engineering; teams import it and arrange their own screens.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./tokens.css": "./tokens.css"
+  },
+  "files": ["index.js", "tokens.css", "README.md"],
+  "sideEffects": ["*.css"],
+  "license": "MIT"
+}

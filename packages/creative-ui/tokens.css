@@ -1,0 +1,27 @@
+/* @creative-kit/ui — design tokens + component styles, namespaced .cku so nothing leaks into a
+   host page. Owned by Engineering with Brand: a token change here restyles every team's UI. */
+.cku{--bg:#f3f2ef;--panel:#fff;--soft:#eceae6;--ink:#141414;--sub:#56524c;--mute:#8b867f;
+  --acc:#0e7c66;--accbg:#e2f3ee;--okc:#0e7c66;--okbg:#e2f3ee;--badc:#b42318;--badbg:#fde8e6;--warnc:#9a6700;--warnbg:#fdf3dc;
+  --sans:-apple-system,"SF Pro Text","Segoe UI",system-ui,Roboto,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:16px;font:14px/1.5 var(--sans);color:var(--ink);background:var(--bg)}
+@media (prefers-color-scheme:dark){.cku{--bg:#0b0b0c;--panel:#151517;--soft:#1e1e21;--ink:#f1efec;--sub:#b5b0a9;--mute:#85807a;
+  --acc:#5eead4;--accbg:#10302a;--okc:#5eead4;--okbg:#10302a;--badc:#f87171;--badbg:#3a1414;--warnc:#fbbf24;--warnbg:#3a2c0b}}
+.cku *{box-sizing:border-box}
+.cku .cku-card{background:var(--panel);border-radius:var(--r);padding:18px 20px}
+.cku .cku-card h2{font:700 14px/1.2 var(--sans);margin:0 0 12px}
+.cku .cku-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.cku .cku-kpi .k{font-size:12px;color:var(--mute)}
+.cku .cku-kpi .v{font:700 24px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.cku .cku-badge{display:inline-flex;align-items:center;gap:6px;font:600 12px/1 var(--sans);padding:5px 9px;border-radius:999px;white-space:nowrap}
+.cku .cku-badge::before{content:"";width:6px;height:6px;border-radius:3px;background:currentColor}
+.cku .cku-badge.ok{background:var(--okbg);color:var(--okc)}.cku .cku-badge.bad{background:var(--badbg);color:var(--badc)}
+.cku .cku-badge.warn{background:var(--warnbg);color:var(--warnc)}.cku .cku-badge.mute{background:var(--soft);color:var(--mute)}
+.cku .cku-tag{display:inline-flex;font:600 11px/1 var(--mono);padding:4px 7px;border-radius:6px;background:var(--soft);color:var(--sub)}
+.cku .cku-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.cku .cku-creative{margin:0;background:var(--soft);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.cku .cku-creative img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:var(--panel);display:block}
+.cku .cku-creative figcaption{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;color:var(--sub)}
+.cku .cku-creative .cku-tag{background:var(--panel)}
+.cku .cku-gate{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.cku .cku-btn{border:0;border-radius:9px;padding:8px 12px;font:600 13px var(--sans);background:var(--acc);color:#fff;cursor:pointer}
+.cku .cku-btn[disabled]{background:var(--soft);color:var(--mute);cursor:not-allowed}

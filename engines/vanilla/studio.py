@@ -26,6 +26,7 @@ from .explain import explain_market
 from .ops import OPS, Context, describe
 
 UI = Path(__file__).resolve().parents[2] / "studio"
+UI_PKG = (Path(__file__).resolve().parents[2] / "packages" / "creative-ui").resolve()
 
 
 def _sections(data, prefix=""):
@@ -143,6 +144,11 @@ def serve(config_dir: str = "config", out_root: str = "output", port: int = 8765
                 return self._send(200, page(snapshot(config_dir, out_root), True).encode(), "text/html; charset=utf-8")
             if path == "/api/ops":
                 return self._json(200, describe())
+            if path.startswith("/ui/"):                                # the @creative-kit/ui package + examples
+                f = (UI_PKG / path[4:]).resolve()
+                if UI_PKG in f.parents and f.is_file():
+                    ctype = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json"}.get(f.suffix, "text/plain")
+                    return self._send(200, f.read_bytes(), ctype + "; charset=utf-8")
             if path.startswith("/out/"):
                 f = (out_root / "vanilla" / path[5:]).resolve()
                 if out_root in f.parents and f.is_file():          # never serve outside output/

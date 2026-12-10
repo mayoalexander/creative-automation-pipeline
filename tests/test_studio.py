@@ -171,3 +171,15 @@ def test_cli_reads_like_a_sentence(tmp_path, capsys):
     assert "updated markets/jp.yaml" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="missing VALUE"):
         main(["set", "markets/jp.yaml", "locale"] + cfg)
+
+
+def test_the_ui_package_is_served_and_nothing_outside_it(server):
+    url, _ = server
+    js = urllib.request.urlopen(url + "/ui/index.js")
+    assert js.headers["Content-Type"].startswith("text/javascript")
+    assert b"export function CreativeCard" in js.read()
+    assert b"@creative-kit/ui" in urllib.request.urlopen(url + "/ui/examples/market-board.html").read()
+    for bad in ("/ui/../../config/org.yaml", "/ui/../../engines/vanilla/ops.py", "/ui/nope.js"):
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(url + bad)
+        assert e.value.code == 404

@@ -90,6 +90,16 @@
   var legalSt = function (m) { return m.legal_findings.length ? '<span class="st bad">Blocked · “' + esc(m.legal_findings[0].word) + '”</span>' : '<span class="st ok">Legal passed</span>' };
   var msgSrc = function (s) { return { brief: 'from the brief', translated: 'translated at run time', fallback_en: 'English fallback' }[s] || s };
 
+  /* ── sidebar state: collapsed to icons (rail) and which groups are shut; per viewer, best effort ── */
+  var NAV = { rail: false, shut: {} };
+  try { var nv = JSON.parse(localStorage.getItem('cs-nav') || 'null'); if (nv && typeof nv === 'object') NAV = { rail: !!nv.rail, shut: nv.shut || {} } } catch (e) {}
+  var saveNav = function () { try { localStorage.setItem('cs-nav', JSON.stringify(NAV)) } catch (e) {} };
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('#cs-nav [data-rail], #cs-nav [data-grp]'); if (!t) return;
+    if (t.hasAttribute('data-rail')) { NAV.rail = !NAV.rail; saveNav(); render(); return }
+    var id = t.getAttribute('data-grp'), g = t.parentNode, shut = !g.classList.contains('shut');
+    g.classList.toggle('shut', shut); t.setAttribute('aria-expanded', String(!shut)); NAV.shut[id] = shut; saveNav();
+  });
   /* ── chrome ── */
   function chrome(route) {
     $('#cs-camps').innerHTML = D.campaigns.map(function (c) { return '<button type="button" data-camp="' + c.id + '" aria-pressed="' + (c.id === S.camp) + '">' + esc(c.name) + '</button>' }).join('');
@@ -101,10 +111,13 @@
       ['partners', 'Partners', Object.keys(C.partners).length], ['channels', 'Channels', Object.keys(C.channels).length],
       ['campaigns', 'Campaigns', Object.keys(C.campaigns).length], ['standards', 'Creative types', Object.keys(D.standards).length],
       ['teams', 'Teams & access', Object.keys(D.teams).length], ['org', 'Org settings', '']];
-    var link = function (href, on, icon, label, ct) { return '<a href="' + href + '"' + (on ? ' aria-current="page"' : '') + '>' + icon + esc(label) + (ct !== '' ? '<span class="ct">' + esc(ct) + '</span>' : '') + '</a>' };
-    $('#cs-nav').innerHTML = '<div class="lbl">' + esc(c.name) + '</div>' + items.map(function (it) { return link('#/' + it[0], route === it[0], IC[it[0]], it[1], it[2]) }).join('') +
-      '<div class="lbl">Configuration</div>' + (D.costs ? link('#/costs', route === 'costs', IC.costs, 'Costs & budget', '$' + Number(D.costs.forecast.month_to_date_usd).toFixed(0)) : '') + cfgItems.map(function (it) { return link('#/config/' + it[0], route === 'config/' + it[0], IC.config, it[1], it[2]) }).join('') +
+    var link = function (href, on, icon, label, ct) { return '<a href="' + href + '" title="' + esc(label) + '"' + (on ? ' aria-current="page"' : '') + '>' + icon + '<span class="tx">' + esc(label) + '</span>' + (ct !== '' ? '<span class="ct">' + esc(ct) + '</span>' : '') + '</a>' };
+    var grp = function (id, name, body) { var shut = !!NAV.shut[id]; return '<div class="grp' + (shut ? ' shut' : '') + '"><button type="button" class="lbl" data-grp="' + id + '" aria-expanded="' + !shut + '">' + esc(name) + '<svg class="i chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><div class="gi">' + body + '</div></div>' };
+    $('#cs-nav').innerHTML = '<button type="button" class="sbt" data-rail aria-label="' + (NAV.rail ? 'Expand' : 'Collapse') + ' sidebar" title="' + (NAV.rail ? 'Expand' : 'Collapse') + ' sidebar"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>' + (NAV.rail ? '<path d="m13 10 2 2-2 2"/>' : '<path d="m16 10-2 2 2 2"/>') + '</svg></button>' +
+      grp('main', c.name, items.map(function (it) { return link('#/' + it[0], route === it[0], IC[it[0]], it[1], it[2]) }).join('')) +
+      grp('config', 'Configuration', (D.costs ? link('#/costs', route === 'costs', IC.costs, 'Costs & budget', '$' + Number(D.costs.forecast.month_to_date_usd).toFixed(0)) : '') + cfgItems.map(function (it) { return link('#/config/' + it[0], route === 'config/' + it[0], IC.config, it[1], it[2]) }).join('')) +
       '<div class="foot">Every number and image is real pipeline output.</div>';
+    $('.cs .bd').classList.toggle('rail', !!NAV.rail);
     var src = $('#cs-src'); src.className = 'pill' + (SOURCE === 'live' || EDIT ? ' live' : ''); src.lastElementChild.textContent = EDIT ? 'LIVE · LOCAL CONFIG' : SOURCE === 'live' ? 'LIVE DATASET' : 'SNAPSHOT · LAST RUN';
     $('#cs-repo').href = D.repo;
     $('#cs-bar').innerHTML = '<span>provider <b>' + esc(c.provider) + '</b></span><span>image <b>' + esc(D.org.genai.openrouter_image_model) + '</b></span><span>text <b>' + esc(D.org.genai.openrouter_text_model) + '</b></span><span>last run <b>' + esc(c.efficiency.run_seconds) + ' s</b></span><span>data <b>' + (SOURCE === 'live' ? 'live dataset' : 'snapshot') + '</b></span><span style="margin-left:auto">' + esc(D.generated_from) + '</span>';
@@ -112,6 +125,28 @@
 
   /* ── views ── */
   var V = {};
+  /* overview filters: search + one chip per card; filtering hides items in place so typing keeps focus */
+  IC.arrow = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  var ofbar = function (id, ph, chips) {
+    return '<div class="ofbar"><label class="osearch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-oq="' + id + '" placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '"></label>' +
+      '<div class="fchips">' + chips.map(function (c, i) { return '<button type="button" data-oc="' + id + '" data-v="' + c[0] + '" aria-pressed="' + (i === 0) + '">' + esc(c[1]) + '</button>' }).join('') + '</div></div>';
+  };
+  var applyOf = function (id) {
+    var card = document.querySelector('.cs [data-ofl="' + id + '"]'); if (!card) return;
+    var q = (card.querySelector('[data-oq]').value || '').trim().toLowerCase(), on = card.querySelector('[data-oc][aria-pressed="true"]'), f = on ? on.getAttribute('data-v') : '', n = 0;
+    card.querySelectorAll('[data-q]').forEach(function (el) {
+      var ok = (!q || el.getAttribute('data-q').indexOf(q) >= 0) && (!f || (' ' + el.getAttribute('data-of') + ' ').indexOf(' ' + f + ' ') >= 0);
+      el.hidden = !ok; if (ok) n++;
+    });
+    card.querySelector('.oempty').hidden = n > 0;
+  };
+  document.addEventListener('input', function (ev) { var t = ev.target; if (t.hasAttribute && t.hasAttribute('data-oq')) applyOf(t.getAttribute('data-oq')) });
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-oc]'); if (!t) return;
+    t.parentNode.querySelectorAll('[data-oc]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)) });
+    applyOf(t.getAttribute('data-oc'));
+  });
+
   V.overview = function () {
     var c = camp(), t = c.totals, e = c.efficiency, ms = D.markets.filter(function (m) { return m.campaign === S.camp }), planned = 0;
     Object.keys(t.planned).forEach(function (k) { planned += t.planned[k] });
@@ -119,7 +154,8 @@
     var types = c.creative_types.map(function (ct) {
       var mine = built.filter(function (d) { return d.creative === ct }), sample = mine.filter(function (d) { return d.format === '1x1' || d.format === 'header' })[0] || mine[0], st = D.standards[ct] || {};
       var must = [st.label, st.rules.people ? 'AI-generated' : null, st.rules.max_headline_chars ? '≤ ' + st.rules.max_headline_chars + ' chars' : null].filter(Boolean);
-      return '<a class="ctype" href="#/creatives" data-gtype="' + ct + '">' + (sample ? '<img src="' + esc(sample.image) + '" alt="" loading="lazy">' : '<span class="th ph" style="width:100%;height:auto;aspect-ratio:1"></span>') +
+      var flags = [st.rules.disclosure ? 'disclosure' : '', st.source === 'generate' ? 'generated' : 'photo'].join(' ');
+      return '<a class="ctype" href="#/creatives" data-gtype="' + ct + '" data-of="' + flags + '" data-q="' + esc([ct, st.name, st.purpose, must.join(' ')].join(' ').toLowerCase()) + '">' + (sample ? '<img src="' + esc(sample.image) + '" alt="" loading="lazy">' : '<span class="th ph" style="width:100%;height:auto;aspect-ratio:1"></span>') +
         '<b>' + esc(st.name || ct) + '</b><small>' + esc(st.purpose || '') + '</small><span class="ctm"><span class="tag">' + mine.length + ' built</span>' + (must.length ? must.map(function (x) { return '<span class="tag">' + esc(x) + '</span>' }).join('') : '<span class="tag">no extra rules</span>') + '</span></a>' }).join('');
     return head('Overview', c.name, 'One brief, ' + ms.length + ' markets, ' + c.creative_types.length + ' creative types. Brand <b>' + esc(c.sub_brand || c.brand) + '</b>' + (c.partner ? ', partner <b>' + esc(c.partner) + '</b>' : '') + '.', '<a class="btn pri" href="#/composer/' + c.markets[0] + '">' + IC.composer + 'Open composer</a>') +
       '<div class="grid g4">' +
@@ -131,9 +167,13 @@
       kpi('hourglass', 'pri', 'Manual estimate', e.manual_estimate_hours + ' h', 'at 45 min per creative', 'The same work by hand, at the rate in org.yaml') +
       kpi('dollar', 'pri', 'GenAI cost', '$' + Number(e.genai_cost_usd).toFixed(2), 'this run · cached images are free', 'Image generation spend for this run') +
       kpi('globe', 'pri', 'Markets', ms.length, c.markets.join(' · ').toUpperCase(), 'Each with its own locale, audience and rules') + '</div>' +
-      '<div class="card" style="margin-top:14px"><div class="ch"><h2>Creative types</h2><span class="sp tag">creative_standards.yaml · owned by ' + esc(team('brand')) + '</span></div><div class="cb"><div class="ctypes">' + types + '</div></div></div>' +
-      '<div class="card" style="margin-top:14px"><div class="ch"><h2>Markets</h2><span class="sp tag">' + ms.length + '</span></div>' +
-      ms.map(function (m) { return '<a class="mrow" href="#/composer/' + m.market + '"><span class="mcode">' + esc(m.market.toUpperCase()) + '</span><span class="mmsg">“' + esc(m.message) + '”<small>' + esc(m.locale) + ' · ' + esc(msgSrc(m.message_source)) + '</small></span>' + legalSt(m) + '<span class="tag">' + m.counts.built + ' built</span></a>' }).join('') + '</div>';
+      '<div class="card ofl" data-ofl="types" style="margin-top:14px"><div class="ch"><h2>Creative types</h2><span class="sp tag">creative_standards.yaml · owned by ' + esc(team('brand')) + '</span><a class="vall" href="#/config/standards">View all ' + IC.arrow + '</a></div>' +
+      ofbar('types', 'Search creative types…', [['', 'All'], ['disclosure', 'Needs disclosure'], ['generated', 'AI-generated'], ['photo', 'Uses product photos']]) +
+      '<div class="cb"><div class="ctypes">' + types + '</div><div class="oempty" hidden>No creative types match.</div></div></div>' +
+      '<div class="card ofl" data-ofl="markets" style="margin-top:14px"><div class="ch"><h2>Markets</h2><span class="sp tag">' + ms.length + '</span><a class="vall" href="#/config/markets">View all ' + IC.arrow + '</a></div>' +
+      ofbar('markets', 'Search market, language or message…', [['', 'All'], ['passed', 'Legal passed'], ['blocked', 'Blocked'], ['partner', 'Partner active']]) +
+      '<div class="oempty" hidden style="margin:0 20px 16px">No markets match.</div>' +
+      ms.map(function (m) { return '<a class="mrow" href="#/composer/' + m.market + '" data-of="' + (m.legal_findings.length ? 'blocked' : 'passed') + (m.partner && m.partner.active ? ' partner' : '') + '" data-q="' + esc([m.market, m.market_name, m.locale, m.message, ((m.audience && m.audience.traits) || []).join(' ')].join(' ').toLowerCase()) + '"><span class="mcode">' + esc(m.market.toUpperCase()) + '</span><span class="mmsg">“' + esc(m.message) + '”<small>' + esc(m.locale) + ' · ' + esc(msgSrc(m.message_source)) + '</small></span>' + legalSt(m) + '<span class="tag">' + m.counts.built + ' built</span></a>' }).join('') + '</div>';
   };
   V.brief = function () {
     var c = camp();
