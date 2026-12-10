@@ -10,7 +10,7 @@ A proof of concept that turns **one campaign brief** into **localized, on-brand 
 
 <p align="center"><a href="https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.0/creative-kit-demo.mp4"><img src="docs/demo-poster.jpg" width="720" alt="Watch the demo video (3:29)"></a></p>
 
-- **[Studio tour (0:46)](https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.1/creative-studio-tour.mp4)**: the live Studio in one pass: 96 ads from one brief, filtering, Japan's own rules, Mexico held by legal, team ownership, costs, and the four interfaces.
+- **[Studio tour (0:51)](https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.2/creative-studio-tour-v2.mp4)**: the live Studio in one pass: 96 ads from one brief, the campaign builder, 288 ads across 12 markets, Mexico held by legal, and the four interfaces.
 - **[Demo video (3:29)](https://github.com/mayoalexander/creative-automation-pipeline/releases/download/v1.0/creative-kit-demo.mp4)**: the architecture, the code, the four creative types, the Studio, the four interfaces, setup, and cost controls. Narrated; every screen is real output.
 - **[Creative Studio (live, read-only)](https://heyiris.io/s/5MR8TrPlP9DZNMOlFa1djb5LviSgCBdlsIpwCkNb)**: every campaign, market, creative and approval from the last real run, plus the configuration and who owns each part.
 - **Edit it yourself:** `creative-kit studio` serves the same Studio on localhost with editing, checked by team permissions and audited ([how it works](#editing-in-the-browser-the-studio)).
@@ -79,6 +79,55 @@ The same engine with every configured market, no code changed (`config/campaigns
 ```
 
 </details>
+
+### One core, four interfaces: UI · CLI · API · MCP
+
+The pipeline is headless. Every operation is declared once in [`engines/vanilla/ops.py`](engines/vanilla/ops.py)
+(typed arguments and a docstring), and each interface is generated from that list:
+
+<p align="center"><img src="docs/diagrams/interfaces.svg" width="900" alt="UI, API, CLI and MCP all call ops.py, which checks access.py before touching config, the engine or the audit log"></p>
+
+| Operation | Reads or writes | What it does |
+|---|---|---|
+| `campaigns` | read | campaigns, with markets, products, channels and creative types |
+| `explain` | read | which config file set each value for one market |
+| `report`, `deliverables` | read | the last run's report and every deliverable (filter by market, status, type) |
+| `who`, `can` | read | which teams may change a file or section; whether a person may |
+| `config_get`, `snapshot` | read | one config file with its owners; everything the Studio shows |
+| `config_set` | write | change one value: checked against `teams.yaml`, audited, undone if it breaks the config |
+| `estimate` | read | what a run would cost before it runs: new vs cached images, against every budget cap |
+| `costs`, `forecast` | read | spend this month by campaign, market, model, person and day; projected month-end |
+| `run` | write | run a campaign (`provider=mock` is free; cached images cost $0); refused if over budget |
+
+Same question, same answer, through any door (a test checks this):
+
+```bash
+creative-kit                                           # every command, by read / write
+creative-kit help set                                  # arguments + a CLI, API and MCP example
+creative-kit who markets/jp.yaml overrides.acme.legal  # who may change Japan's legal rules
+creative-kit set markets/jp.yaml overrides.acme.marketing.cta 今すぐチェック --as yuki@example.com
+
+creative-kit studio                                    # UI + API on :8765
+curl -XPOST localhost:8765/api/who -d '{"path":"markets/jp.yaml","section":"overrides.acme.legal"}'
+curl -XPOST localhost:8765/api/run -H 'X-Acting-As: carla@example.com' -d '{"campaign":"spring-launch","provider":"mock"}'
+
+creative-kit mcp                                       # MCP over stdio
+creative-kit mcp --http --host 0.0.0.0 --token $TOKEN  # MCP over HTTP, hosted
+```
+
+**With Claude Code:** the repo has a [`.mcp.json`](.mcp.json), so opening the repo in Claude Code offers the
+`creative-kit` server. Its `help` tool is the same document as `creative-kit help`, and each
+example in it is run by the tests, so the help can't drift from the code. Then ask in plain words: *"Which markets in Spring Launch are blocked, and why?"*,
+*"Change Japan's call to action to 今すぐチェック and re-run Japan with the mock provider"*, *"Who do I ask to
+change the German disclaimer?"*
+
+**Who is acting is never an argument.** The CLI takes `--as`, the API the `X-Acting-As` header (the Studio's
+picker), and MCP the `PIPELINE_USER` it was started with (set in `.mcp.json`). With nobody set, everything is
+read-only, and every write is checked again by `access.py`. Read tools are marked read-only for MCP clients,
+so they can be auto-approved; the two write tools ask first.
+
+Local and hosted are the same code: `studio` and `mcp --http` bind to `127.0.0.1` by default. A hosted
+copy would put them behind single sign-on and map each person's token to their `PIPELINE_USER`.
 
 ### Example input
 
@@ -428,56 +477,7 @@ Verified against a live workspace (first version, product shots only): 4 approva
 
 ## 6 · The product shape
 
-The generator is the small part. What makes it deployable is what surrounds it: interfaces, ownership, permissions, an audit trail and cost controls. Start from the CLI (`creative-kit explain spring-launch jp`, `creative-kit studio`); the Studio is one client of the same operations.
-
-### One core, four interfaces: UI · CLI · API · MCP
-
-The pipeline is headless. Every operation is declared once in [`engines/vanilla/ops.py`](engines/vanilla/ops.py)
-(typed arguments and a docstring), and each interface is generated from that list:
-
-<p align="center"><img src="docs/diagrams/interfaces.svg" width="900" alt="UI, API, CLI and MCP all call ops.py, which checks access.py before touching config, the engine or the audit log"></p>
-
-| Operation | Reads or writes | What it does |
-|---|---|---|
-| `campaigns` | read | campaigns, with markets, products, channels and creative types |
-| `explain` | read | which config file set each value for one market |
-| `report`, `deliverables` | read | the last run's report and every deliverable (filter by market, status, type) |
-| `who`, `can` | read | which teams may change a file or section; whether a person may |
-| `config_get`, `snapshot` | read | one config file with its owners; everything the Studio shows |
-| `config_set` | write | change one value: checked against `teams.yaml`, audited, undone if it breaks the config |
-| `estimate` | read | what a run would cost before it runs: new vs cached images, against every budget cap |
-| `costs`, `forecast` | read | spend this month by campaign, market, model, person and day; projected month-end |
-| `run` | write | run a campaign (`provider=mock` is free; cached images cost $0); refused if over budget |
-
-Same question, same answer, through any door (a test checks this):
-
-```bash
-creative-kit                                           # every command, by read / write
-creative-kit help set                                  # arguments + a CLI, API and MCP example
-creative-kit who markets/jp.yaml overrides.acme.legal  # who may change Japan's legal rules
-creative-kit set markets/jp.yaml overrides.acme.marketing.cta 今すぐチェック --as yuki@example.com
-
-creative-kit studio                                    # UI + API on :8765
-curl -XPOST localhost:8765/api/who -d '{"path":"markets/jp.yaml","section":"overrides.acme.legal"}'
-curl -XPOST localhost:8765/api/run -H 'X-Acting-As: carla@example.com' -d '{"campaign":"spring-launch","provider":"mock"}'
-
-creative-kit mcp                                       # MCP over stdio
-creative-kit mcp --http --host 0.0.0.0 --token $TOKEN  # MCP over HTTP, hosted
-```
-
-**With Claude Code:** the repo has a [`.mcp.json`](.mcp.json), so opening the repo in Claude Code offers the
-`creative-kit` server. Its `help` tool is the same document as `creative-kit help`, and each
-example in it is run by the tests, so the help can't drift from the code. Then ask in plain words: *"Which markets in Spring Launch are blocked, and why?"*,
-*"Change Japan's call to action to 今すぐチェック and re-run Japan with the mock provider"*, *"Who do I ask to
-change the German disclaimer?"*
-
-**Who is acting is never an argument.** The CLI takes `--as`, the API the `X-Acting-As` header (the Studio's
-picker), and MCP the `PIPELINE_USER` it was started with (set in `.mcp.json`). With nobody set, everything is
-read-only, and every write is checked again by `access.py`. Read tools are marked read-only for MCP clients,
-so they can be auto-approved; the two write tools ask first.
-
-Local and hosted are the same code: `studio` and `mcp --http` bind to `127.0.0.1` by default. A hosted
-copy would put them behind single sign-on and map each person's token to their `PIPELINE_USER`.
+The generator is the small part. What makes it deployable is what surrounds it: interfaces, ownership, permissions, an audit trail and cost controls. Start from the CLI (`creative-kit explain spring-launch jp`, `creative-kit studio`); the Studio is one client of the same operations ([one core, four interfaces](#one-core-four-interfaces-ui--cli--api--mcp), in the design section).
 
 ### Teams and access control
 
