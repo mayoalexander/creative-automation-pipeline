@@ -312,3 +312,55 @@ html.dark .cs,:root[data-theme="dark"] .cs{--side:#141416}
 .cs [data-ofl] [hidden]{display:none!important}
 .cs .oempty{color:var(--mute);font-size:13px;padding:12px 0}
 .cs .ofl .mrow:first-of-type{margin-top:8px}
+
+/* ── Campaign builder: a five-step wizard with drag-and-drop zones ── */
+.cs .bsteps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0}
+.cs .bsteps button{display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:transparent;padding:7px 14px 7px 7px;font-weight:600;font-size:13px;color:var(--mute)}
+.cs .bsteps button span{display:grid;place-items:center;width:24px;height:24px;border-radius:12px;background:var(--soft);font:700 12px/1 var(--mono)}
+.cs .bsteps button.on{background:var(--panel);color:var(--ink)}
+.cs .bsteps button.on span{background:var(--acc);color:#fff}
+.cs .bsteps button.done{color:var(--sub)}.cs .bsteps button.done span{background:var(--accbg);color:var(--acc)}
+.cs .bwiz .cb{padding:24px 24px 20px;min-height:300px}
+.cs .bwiz h2{font:800 20px/1.2 var(--sans);letter-spacing:-.01em;margin:0}
+.cs .bsub{margin:6px 0 18px;color:var(--sub);max-width:68ch}
+.cs .bnav{display:flex;align-items:center;gap:10px;padding:14px 24px 20px}
+.cs .bnav .bsum{margin-left:auto;color:var(--mute);font-size:12px}
+.cs .bnav .btn[disabled]{opacity:.4;cursor:not-allowed}
+.cs .bcamps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.cs .bcamp{display:flex;flex-direction:column;gap:4px;text-align:left;border:0;border-radius:14px;background:var(--soft);padding:16px;box-shadow:inset 0 0 0 2px transparent}
+.cs .bcamp.on{background:var(--accbg);box-shadow:inset 0 0 0 2px var(--acc)}
+.cs .bcamp b{font-size:15px}.cs .bcamp span{color:var(--sub)}.cs .bcamp small{font:500 12px/1.4 var(--mono);color:var(--mute);margin-top:4px}
+.cs .bzones{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cs .bzone{min-height:190px;border-radius:14px;background:var(--soft);padding:14px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,background .15s}
+.cs .bzone.in{background:var(--accbg)}
+.cs .bzone.over{box-shadow:inset 0 0 0 2px var(--acc)}
+.cs .bzl{font:600 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.cs .bze{margin:auto;color:var(--mute);font-size:13px}
+.cs .bchip{display:flex;align-items:center;gap:10px;border:0;border-radius:10px;background:var(--panel);padding:10px 12px;text-align:left;cursor:grab;transition:transform .12s}
+.cs .bchip:hover{transform:translateY(-1px)}.cs .bchip:active{cursor:grabbing}
+.cs .bchip.drag{opacity:.45}
+.cs .bchip .grip{color:var(--mute);fill:currentColor;stroke:none}
+.cs .bchip small{margin-left:auto;font:500 12px/1 var(--mono);color:var(--mute)}
+.cs .bchip.blocked small{color:var(--badc)}
+.cs .bopt{margin-bottom:18px}
+.cs .btogs{display:flex;flex-wrap:wrap;gap:10px}
+.cs .btog{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:150px;border:0;border-radius:12px;background:var(--soft);padding:12px 14px;box-shadow:inset 0 0 0 2px transparent}
+.cs .btog small{color:var(--mute);font-size:12px}
+.cs .btog.on{background:var(--accbg);box-shadow:inset 0 0 0 2px var(--acc)}
+.cs .btog.locked{cursor:default}.cs button.btog.locked{opacity:.6}
+.cs .beq{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:14px;color:var(--sub);margin-bottom:16px}
+.cs .beq b{font:700 26px/1 var(--mono);color:var(--ink);margin-right:6px}
+.cs .beq i{font-style:normal;color:var(--mute)}
+.cs .beq .tot b{color:var(--acc)}
+.cs .bcmd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:18px}
+.cs .bcmd code{font:500 13px/1 var(--mono);background:#141416;color:#e9e6e1;border-radius:8px;padding:9px 12px}
+.cs .bbuild{padding:12px 20px;font-size:15px}
+.cs .bstages{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-width:440px}
+.cs .bstages li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--soft);color:var(--mute)}
+.cs .bstages li::before{content:"";width:10px;height:10px;border-radius:5px;background:var(--mute);opacity:.4}
+.cs .bstages li.on{color:var(--ink)}.cs .bstages li.on::before{background:var(--acc);opacity:1;animation:cs-pulse .8s ease-in-out infinite}
+.cs .bstages li.done{color:var(--sub)}.cs .bstages li.done::before{background:var(--okc);opacity:1}
+@keyframes cs-pulse{50%{transform:scale(1.6);opacity:.5}}
+@media (prefers-reduced-motion:reduce){.cs .bstages li.on::before{animation:none}}
+.cs .bacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+@media (max-width:860px){.cs .bzones{grid-template-columns:1fr}}

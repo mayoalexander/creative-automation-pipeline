@@ -104,7 +104,7 @@
   function chrome(route) {
     $('#cs-camps').innerHTML = D.campaigns.map(function (c) { return '<button type="button" data-camp="' + c.id + '" aria-pressed="' + (c.id === S.camp) + '">' + esc(c.name) + '</button>' }).join('');
     var c = camp(), n = dels();
-    var items = [['overview', 'Overview', ''], ['brief', 'Campaign brief', ''], ['composer', 'Composer', c.markets.length + ' mkts'],
+    var items = [['overview', 'Overview', ''], ['brief', 'Campaign brief', ''], ['builder', 'Campaign builder', ''], ['composer', 'Composer', c.markets.length + ' mkts'],
       ['deliverables', 'Deliverables', n.length], ['creatives', 'Creatives', n.filter(function (d) { return d.image }).length],
       ['approvals', 'Approvals', c.markets.length], ['pipeline', 'How it works', '']];
     var C = D.config, cfgItems = [['markets', 'Markets', Object.keys(C.markets).length], ['brands', 'Brands', Object.keys(C.brands).length],
@@ -146,6 +146,81 @@
     t.parentNode.querySelectorAll('[data-oc]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)) });
     applyOf(t.getAttribute('data-oc'));
   });
+
+  /* ── Campaign builder: a wizard over the same data. Pick the brief, drag markets and creative types in,
+     choose output options, build. Hosted (read-only snapshot) it assembles the build from the last real
+     run; served by `creative-kit studio` the Build button calls the same `run` operation as the CLI. ── */
+  IC.builder = I('<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><rect x="8" y="8" width="8" height="8" rx="2"/>');
+  var B = { step: 0, camp: null, markets: null, types: null, ratios: ['1x1', '9x16', '16x9'], assets: ['static'], phase: 'idle', stage: 0 };
+  var bInit = function () { var c = camp(); if (B.camp !== c.id) { B.camp = c.id; B.markets = c.markets.slice(); B.types = c.creative_types.slice(); B.phase = 'idle'; B.step = Math.min(B.step, 3) } };
+  var STEPS = ['Brief', 'Markets', 'Creative types', 'Output', 'Build'];
+  var STAGES = ['Resolve config per market', 'Legal check', 'Source images (reuse before generate)', 'Render every ratio', 'Brand checks on the pixels'];
+  var bMatch = function () { return dels().filter(function (d) { return d.status === 'built' && d.image && B.markets.indexOf(d.market) >= 0 && B.types.indexOf(d.creative) >= 0 && B.ratios.indexOf(d.format) >= 0 }) };
+  var bZone = function (key, all, label) {
+    var chip = function (v, on) {
+      var m = key === 'markets' ? D.markets.filter(function (x) { return x.campaign === S.camp && x.market === v })[0] : null;
+      var blocked = m && m.legal_findings.length;
+      return '<button type="button" class="bchip' + (blocked ? ' blocked' : '') + '" draggable="true" data-bk="' + key + '" data-bv="' + esc(v) + '" title="Drag, or click to ' + (on ? 'remove' : 'add') + '">' +
+        '<svg class="i grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>' +
+        '<b>' + esc(label(v)) + '</b>' + (m ? '<small>' + esc(m.locale) + (blocked ? ' · held by legal' : '') + '</small>' : '') + '</button>' };
+    var inn = all.filter(function (v) { return B[key].indexOf(v) >= 0 }), out = all.filter(function (v) { return B[key].indexOf(v) < 0 });
+    return '<div class="bzones"><div class="bzone" data-bk="' + key + '" data-bin="out"><div class="bzl">Available</div>' + (out.map(function (v) { return chip(v, false) }).join('') || '<p class="bze">Everything is in the build.</p>') + '</div>' +
+      '<div class="bzone in" data-bk="' + key + '" data-bin="in"><div class="bzl">In this build · ' + inn.length + '</div>' + (inn.map(function (v) { return chip(v, true) }).join('') || '<p class="bze">Drag items here.</p>') + '</div></div>';
+  };
+  var bTog = function (key, v, label, note, locked) { var on = B[key].indexOf(v) >= 0; return '<button type="button" class="btog' + (on ? ' on' : '') + (locked ? ' locked' : '') + '" data-bt="' + key + '" data-bv="' + v + '"' + (locked ? ' disabled' : '') + ' aria-pressed="' + on + '"><b>' + esc(label) + '</b><small>' + esc(note) + '</small></button>' };
+  V.builder = function () {
+    bInit();
+    var c = camp(), nP = c.products.length, total = B.markets.length * nP * B.types.length * B.ratios.length, got = bMatch();
+    var held = D.markets.filter(function (m) { return m.campaign === S.camp && B.markets.indexOf(m.market) >= 0 && m.legal_findings.length });
+    var cmd = 'creative-kit run ' + c.id + (B.markets.length && B.markets.length < c.markets.length ? ' --markets ' + B.markets.join(',') : '');
+    var stepper = '<ol class="bsteps">' + STEPS.map(function (n, i) { return '<li><button type="button" data-bstep="' + i + '" class="' + (i === B.step ? 'on' : i < B.step ? 'done' : '') + '"><span>' + (i + 1) + '</span>' + n + '</button></li>' }).join('') + '</ol>';
+    var body = '';
+    if (B.step === 0) body = '<h2>Pick the brief</h2><p class="bsub">A brief only says what and where. Brand, legal and local rules come from the teams that own them.</p><div class="bcamps">' +
+      D.campaigns.map(function (x) { return '<button type="button" class="bcamp' + (x.id === S.camp ? ' on' : '') + '" data-camp="' + x.id + '"><b>' + esc(x.name) + '</b><span>“' + esc(x.message) + '”</span><small>' + x.products.length + ' products · ' + x.markets.length + ' markets · ' + esc(x.channels.join(', ')) + '</small></button>' }).join('') + '</div>' +
+      '<dl class="kv" style="margin-top:16px"><dt>Brand</dt><dd>' + esc(c.sub_brand || c.brand) + (c.partner ? ' × ' + esc(c.partner) : '') + '</dd><dt>Products</dt><dd>' + c.products.map(function (p) { return '<span class="tag">' + esc(p.name || p.id || p) + '</span>' }).join(' ') + '</dd></dl>';
+    if (B.step === 1) body = '<h2>Choose markets</h2><p class="bsub">Drag a market into the build, or click it. Each market brings its own language, audience, logo and legal rules.</p>' + bZone('markets', c.markets, function (v) { return MN[v] || v.toUpperCase() });
+    if (B.step === 2) body = '<h2>Choose creative types</h2><p class="bsub">Each type carries its own rules: disclosures, headline limits, which image model to use.</p>' + bZone('types', c.creative_types, TN);
+    if (B.step === 3) body = '<h2>Output options</h2><p class="bsub">Formats and asset types come from the channel registry. Types with no generator yet are planned, not dropped.</p>' +
+      '<div class="bopt"><div class="bzl">Aspect ratios</div><div class="btogs">' + bTog('ratios', '1x1', '1:1', 'Feed') + bTog('ratios', '9x16', '9:16', 'Stories, Reels') + bTog('ratios', '16x9', '16:9', 'Video, display') + '</div></div>' +
+      '<div class="bopt"><div class="bzl">Asset types</div><div class="btogs">' + bTog('assets', 'static', 'Static image', 'Built today') + bTog('assets', 'video', 'Video', 'Planned · generator on a branch', true) + bTog('assets', 'gif', 'GIF', 'Planned', true) + '</div></div>' +
+      '<div class="bopt"><div class="bzl">Channel</div><div class="btogs">' + c.channels.map(function (ch) { return '<span class="btog on locked"><b>' + esc(ch) + '</b><small>from the brief</small></span>' }).join('') + '</div></div>';
+    if (B.step === 4) {
+      var eq = '<div class="beq"><span><b>' + B.markets.length + '</b> markets</span><i>×</i><span><b>' + nP + '</b> products</span><i>×</i><span><b>' + B.types.length + '</b> creative types</span><i>×</i><span><b>' + B.ratios.length + '</b> ratios</span><i>=</i><span class="tot"><b>' + total + '</b> ads</span></div>';
+      if (B.phase === 'idle') body = '<h2>Build the campaign</h2><p class="bsub">' + (EDIT ? 'This runs the pipeline with the free offline provider; images already made are reused.' : 'This is a read-only snapshot, so Build assembles these ads from the last real run. Locally it calls the same <span class="mono">run</span> operation as the CLI.') + '</p>' + eq +
+        '<div class="bcmd"><span class="tag">same thing from a terminal</span><code>' + esc(cmd) + '</code></div>' +
+        '<button type="button" class="btn pri bbuild" data-bbuild' + (total ? '' : ' disabled') + '>' + IC.builder + 'Build ' + total + ' ads</button>';
+      else if (B.phase === 'running') body = '<h2>Building…</h2>' + eq + '<ol class="bstages">' + STAGES.map(function (n, i) { return '<li class="' + (i < B.stage ? 'done' : i === B.stage ? 'on' : '') + '">' + n + '</li>' }).join('') + '</ol>';
+      else body = '<h2>' + got.length + ' ads built' + (held.length ? ' · ' + held.length + ' market' + (held.length > 1 ? 's' : '') + ' held by legal' : '') + '</h2>' +
+        '<p class="bsub">' + got.filter(function (d) { return d.checks && d.checks.pass }).length + ' / ' + got.length + ' passed brand checks' + (B.err ? ' · ' + esc(B.err) : '') + '.</p>' +
+        held.map(function (m) { return '<div class="note bad"><b>' + esc(MN[m.market] || m.market) + ' ships nothing.</b> Its message uses “' + esc(m.legal_findings[0].word) + '”, which its legal rules ban. The other markets are unaffected.</div>' }).join('') +
+        '<div class="bacts"><a class="btn pri" href="#/creatives">' + IC.creatives + 'View all creatives</a><a class="btn" href="#/deliverables">' + IC.deliverables + 'Deliverables</a><a class="btn" href="#/approvals">' + IC.approvals + 'Send for approval</a><a class="btn" href="#/composer/' + (B.markets[0] || c.markets[0]) + '">' + IC.composer + 'Why each value was set</a><button type="button" class="btn" data-bagain>Change and rebuild</button></div>' +
+        '<div class="gal" style="margin-top:16px">' + got.slice(0, 24).map(function (d) { return '<figure data-lb="' + esc(d.image) + '" data-cap="' + esc((MN[d.market] || d.market) + ' · ' + TN(d.creative) + ' · ' + (FMT[d.format] || d.format)) + '"><img src="' + esc(d.image) + '" alt="" loading="lazy"><figcaption><span>' + esc(d.market.toUpperCase() + ' · ' + TN(d.creative)) + '</span><span>' + esc(FMT[d.format] || d.format) + '</span></figcaption></figure>' }).join('') + '</div>' +
+        (got.length > 24 ? '<p class="hint">Showing 24 of ' + got.length + '. <a href="#/creatives" style="color:var(--acc);font-weight:600">View all</a></p>' : '');
+    }
+    var nav = B.step === 4 ? (B.phase === 'idle' ? '<button type="button" class="btn" data-bstep="3">Back</button>' : '') :
+      '<button type="button" class="btn" data-bstep="' + (B.step - 1) + '"' + (B.step ? '' : ' disabled') + '>Back</button><span class="bsum mono">' + total + ' ads</span><button type="button" class="btn pri" data-bstep="' + (B.step + 1) + '">' + (B.step === 3 ? 'Review and build' : 'Next') + '</button>';
+    return head('Campaign builder', c.name, 'Build a campaign in five steps. Drag in the markets and creative types, choose the output, and build.', '') +
+      stepper + '<div class="card bwiz"><div class="cb">' + body + '</div>' + (nav ? '<div class="bnav">' + nav + '</div>' : '') + '</div>';
+  };
+  var bSet = function (key, v, on) { var a = B[key], i = a.indexOf(v); if (on && i < 0) a.push(v); if (!on && i >= 0) a.splice(i, 1); var order = key === 'markets' ? camp().markets : key === 'types' ? camp().creative_types : ['1x1', '9x16', '16x9']; a.sort(function (x, y) { return order.indexOf(x) - order.indexOf(y) }); B.phase = 'idle'; render() };
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-bstep],[data-bbuild],[data-bagain],.bchip,[data-bt]'); if (!t || t.disabled) return;
+    if (t.hasAttribute('data-bstep')) { B.step = Math.max(0, Math.min(4, +t.getAttribute('data-bstep'))); if (B.phase === 'running') B.phase = 'idle'; render(); window.scrollTo(0, 0); return }
+    if (t.hasAttribute('data-bagain')) { B.phase = 'idle'; B.step = 1; render(); return }
+    if (t.classList.contains('bchip')) { var k = t.getAttribute('data-bk'), v = t.getAttribute('data-bv'); bSet(k, v, B[k].indexOf(v) < 0); return }
+    if (t.hasAttribute('data-bt')) { var k2 = t.getAttribute('data-bt'), v2 = t.getAttribute('data-bv'); if (B[k2].indexOf(v2) >= 0 && B[k2].length === 1) return; bSet(k2, v2, B[k2].indexOf(v2) < 0); return }
+    if (t.hasAttribute('data-bbuild')) {
+      B.phase = 'running'; B.stage = 0; B.err = ''; render();
+      var real = EDIT ? api('run', { campaign: S.camp, provider: 'mock', markets: B.markets.join(',') }).then(function (r) { if (!r.ok) B.err = r.error; return refresh() }).catch(function (e) { B.err = String(e.message || e) }) : Promise.resolve();
+      var tick = function () { if (B.phase !== 'running') return; B.stage++; if (B.stage < STAGES.length) { render(); setTimeout(tick, 420) } else real.then(function () { B.phase = 'done'; render() }) };
+      setTimeout(tick, 420);
+    }
+  });
+  document.addEventListener('dragstart', function (ev) { var t = ev.target.closest && ev.target.closest('.bchip'); if (!t) return; ev.dataTransfer.setData('text/plain', t.getAttribute('data-bk') + '|' + t.getAttribute('data-bv')); ev.dataTransfer.effectAllowed = 'move'; t.classList.add('drag') });
+  document.addEventListener('dragend', function (ev) { var t = ev.target.closest && ev.target.closest('.bchip'); if (t) t.classList.remove('drag'); document.querySelectorAll('.cs .bzone.over').forEach(function (z) { z.classList.remove('over') }) });
+  document.addEventListener('dragover', function (ev) { var z = ev.target.closest && ev.target.closest('.bzone'); if (!z) return; ev.preventDefault(); z.classList.add('over') });
+  document.addEventListener('dragleave', function (ev) { var z = ev.target.closest && ev.target.closest('.bzone'); if (z && !z.contains(ev.relatedTarget)) z.classList.remove('over') });
+  document.addEventListener('drop', function (ev) { var z = ev.target.closest && ev.target.closest('.bzone'); if (!z) return; ev.preventDefault(); var p = (ev.dataTransfer.getData('text/plain') || '').split('|'); if (p[0] !== z.getAttribute('data-bk')) return; bSet(p[0], p[1], z.getAttribute('data-bin') === 'in') });
 
   V.overview = function () {
     var c = camp(), t = c.totals, e = c.efficiency, ms = D.markets.filter(function (m) { return m.campaign === S.camp }), planned = 0;
